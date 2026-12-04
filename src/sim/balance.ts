@@ -3,16 +3,13 @@
  * Shared by the training env and the live viewer so both build the exact same setup.
  */
 import { PLATE_HALF_THICKNESS_M } from '../physics/rapierWorld';
-import { computeForwardKinematics, solveInverseKinematics } from '../robotics/kinematics';
+import { computeForwardKinematics } from '../robotics/kinematics';
 import { homeAnglesOf } from '../robotics/robotModel';
 import type { JointTuple, QuatTuple, RobotModelConfig, SceneObjectSpec, Vec3Tuple } from '../robotics/types';
 
 export const BALANCE_BALL_ID = 'balance_ball';
 /** Rubber ball, Ø30 mm, 15 g. */
 export const BALANCE_BALL_RADIUS_M = 0.015;
-
-/** Tool pointing horizontally forward (+X) with its local -X (the plate normal) facing up. */
-const TOOL_FORWARD_PLATE_UP: QuatTuple = [0, 0, -Math.SQRT1_2, Math.SQRT1_2];
 
 /** Plate size scales with the robot: 16 cm for the hobby arms, ~22 cm for Axis-6R. */
 export function plateRadiusFor(robot: RobotModelConfig): number {
@@ -33,14 +30,42 @@ export function balanceBallSpec(): SceneObjectSpec {
   };
 }
 
-/** Arm pose holding the plate level in front of the robot (solved once per robot by IK). */
+const balanceHomeCache = new Map<string, JointTuple>();
+
+/**
+ * Arm pose holding the plate exactly level in front of the robot.
+ *
+ * With J1 = J4 = J6 = 0 the three pitch joints share one axis, so the tool points straight
+ * forward (plate level) exactly when J2 + J3 + J5 = 90°. Rather than asking IK for a level
+ * plate (it can stall at a joint limit, e.g. the SO-101 elbow at 97°, leaving a ~0.5° tilt that
+ * rolls the ball off in ~2 s), this scans level poses within all joint limits and picks the one
+ * whose plate center is closest to a comfortable spot: 50% of reach out, 12% of reach above the
+ * shoulder, and above the bench.
+ */
 export function balanceHomeAngles(robot: RobotModelConfig): JointTuple {
-  const shoulderY = robot.joints[0].offsetFromParent[1] + robot.joints[1].offsetFromParent[1];
-  const target: Vec3Tuple = [0.55 * robot.maxReachMeters, shoulderY + 0.12 * robot.maxReachMeters, 0];
-  return solveInverseKinematics(target, TOOL_FORWARD_PLATE_UP, homeAnglesOf(robot), robot, {
-    maxIterations: 300,
-    orientationWeight: 1,
-  }).anglesDeg;
+  const cached = balanceHomeCache.get(robot.id);
+  if (cached) return cached;
+  const j = robot.joints;
+  const inLimits = (i: number, v: number) => v >= j[i].minDeg && v <= j[i].maxDeg;
+  const shoulderY = j[0].offsetFromParent[1] + j[1].offsetFromParent[1];
+  const target: Vec3Tuple = [0.5 * robot.maxReachMeters, shoulderY + 0.12 * robot.maxReachMeters, 0];
+  const minHeight = 0.06 + plateRadiusFor(robot) * 0.2; // keep the plate well above the props
+
+  let best: { angles: JointTuple; cost: number } | null = null;
+  for (let a = j[1].minDeg; a <= j[1].maxDeg; a += 1) {
+    for (let b = j[2].minDeg; b <= j[2].maxDeg; b += 1) {
+      const c = 90 - a - b;
+      if (!inLimits(4, c)) continue;
+      const angles: JointTuple = [0, a, b, 0, c, 0];
+      const tcp = computeForwardKinematics(angles, robot).tcpPosition;
+      if (tcp[0] <= 0.05 || tcp[1] < minHeight) continue;
+      const cost = Math.hypot(tcp[0] - target[0], tcp[1] - target[1]);
+      if (!best || cost < best.cost) best = { angles, cost };
+    }
+  }
+  const angles = best?.angles ?? homeAnglesOf(robot);
+  balanceHomeCache.set(robot.id, angles);
+  return angles;
 }
 
 /** Ball resting on the plate at in-plane offset (u, v) from its center (meters). */

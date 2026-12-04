@@ -31,6 +31,9 @@ const MAX_RELEASE_LIN_SPEED = 3.6;
 const MAX_RELEASE_ANG_SPEED = 16;
 
 export const PLATE_HALF_THICKNESS_M = 0.004;
+
+/** Axis-6R base flange (Ø284 mm) and column/turret (Ø200 mm, 265 mm tall), as in RobotArmMesh. */
+const AXIS6_PEDESTAL = { flangeRadius: 0.142, flangeHeight: 0.024, columnRadius: 0.1, columnHeight: 0.265 };
 /** Rotates the plate's cylinder axis (local +Y) onto the TCP's local -X axis. */
 const PLATE_ALIGN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
 
@@ -84,7 +87,11 @@ export class RoboticsPhysicsWorld {
   private readonly _trackedLinVel = new THREE.Vector3();
   private readonly _trackedAngVel = new THREE.Vector3();
 
-  constructor(objectSpecs: SceneObjectSpec[] = DEFAULT_SCENE_OBJECTS) {
+  constructor(
+    objectSpecs: SceneObjectSpec[] = DEFAULT_SCENE_OBJECTS,
+    /** Base collider of the mounted robot (default: Axis-6R pedestal). */
+    pedestal = AXIS6_PEDESTAL,
+  ) {
     this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
     // Props are ~5 cm, not human-sized: scales contact tolerance (stops ~1 mm sinking) and sleep thresholds.
     this.world.lengthUnit = 0.1;
@@ -101,15 +108,20 @@ export class RoboticsPhysicsWorld {
     this.world.createCollider(RAPIER.ColliderDesc.cuboid(4, 0.05, 4), floorBody);
 
     // Robot pedestal + J1 turret (axisymmetric about the yaw axis, so static regardless of J1),
-    // matching RobotArmMesh base flange and column. Props used to pass through the robot base.
+    // sized per robot to match its drawn base. Props used to pass through the robot base, and
+    // the hobby arms used to get the 14 cm Axis-6R pedestal, which shoved nearby props.
     // ponytail: arm links J2-J6 still have no colliders; add per-link kinematic capsules if needed.
     const robotBase = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
     this.world.createCollider(
-      RAPIER.ColliderDesc.cylinder(0.012, 0.142).setTranslation(0, 0.012, 0).setFriction(0.6),
+      RAPIER.ColliderDesc.cylinder(pedestal.flangeHeight / 2, pedestal.flangeRadius)
+        .setTranslation(0, pedestal.flangeHeight / 2, 0)
+        .setFriction(0.6),
       robotBase,
     );
     this.world.createCollider(
-      RAPIER.ColliderDesc.cylinder(0.1325, 0.1).setTranslation(0, 0.1325, 0).setFriction(0.6),
+      RAPIER.ColliderDesc.cylinder(pedestal.columnHeight / 2, pedestal.columnRadius)
+        .setTranslation(0, pedestal.columnHeight / 2, 0)
+        .setFriction(0.6),
       robotBase,
     );
 

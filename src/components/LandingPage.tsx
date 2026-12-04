@@ -1,11 +1,11 @@
 import React from 'react';
-import { ArrowRight, Github, LogOut, MessageSquare, ShieldCheck, User } from 'lucide-react';
+import { ArrowRight, Github, LogIn, LogOut, MessageSquare, ShieldCheck, User } from 'lucide-react';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
 import { HStack, VStack } from '@astryxdesign/core/Stack';
 import { Heading, Text } from '@astryxdesign/core/Text';
-import { getAuthMode, type UserProfile, type UserSession } from '../data/platformStore';
+import type { UserProfile, UserSession } from '../data/platformStore';
 
 const SIMULATOR_PREVIEW_SRC = '/media/axislab-simulator-preview.png';
 const REPO_URL = 'https://github.com/madiwka1/Robot-ARM-Real-Physics-Based-Sim-';
@@ -110,7 +110,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   onOpenProfileModal,
   onOpenFeedbackModal,
 }) => {
-  const cloud = getAuthMode() === 'cloud';
 
   return (
     <div
@@ -128,7 +127,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       <header className="sticky top-0 z-30 border-b border-[var(--color-border)] bg-[var(--color-background-body)]/90 backdrop-blur">
         <nav aria-label="Main" className="flex w-full items-center justify-between gap-4 px-6 py-4 lg:px-12">
           <HStack gap={3} align="center">
-            <span className="font-mono-tabular text-sm font-semibold tracking-wide">AxisLab 6</span>
+            <span className="font-mono-tabular text-sm font-semibold tracking-wide">
+              AxisLab 6 <span className="font-normal text-[var(--color-text-secondary)]">by paclo</span>
+            </span>
             <Badge label="browser-native robotics lab" variant="neutral" />
           </HStack>
           <HStack gap={2} align="center">
@@ -147,7 +148,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <Button label="Sign out" variant="ghost" icon={<LogOut size={14} />} onClick={onSignOut} />
               </>
             ) : (
-              <Button label={cloud ? 'Sign in' : 'Continue as guest'} variant="secondary" onClick={onOpenAuth} />
+              <Button label="Log in" variant="secondary" icon={<LogIn size={14} />} onClick={onOpenAuth} />
             )}
             <Button label="Open simulator" variant="primary" icon={<ArrowRight size={14} />} onClick={onEnterSimulator} />
           </HStack>
@@ -171,7 +172,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <HStack gap={3} wrap="wrap">
               <Button label="Open live simulator" variant="primary" size="lg" icon={<ArrowRight size={16} />} onClick={onEnterSimulator} />
               {!session && (
-                <Button label={cloud ? 'Sign in with Google or email' : 'Continue as guest'} variant="secondary" size="lg" onClick={onOpenAuth} />
+                <Button label="Log in" variant="secondary" size="lg" icon={<LogIn size={16} />} onClick={onOpenAuth} />
               )}
             </HStack>
             {session && profile && (

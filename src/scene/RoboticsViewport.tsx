@@ -190,6 +190,8 @@ interface IkGizmoControllerProps {
   targetQuaternion: QuatTuple;
   onTargetDrag: (pos: Vec3Tuple, quat: QuatTuple) => void;
   onDraggingChange: (dragging: boolean) => void;
+  /** Filled with a check "is a gizmo handle under the pointer / being dragged?" for other tools. */
+  gizmoHotRef: React.MutableRefObject<() => boolean>;
 }
 
 const IkGizmoController: React.FC<IkGizmoControllerProps> = ({
@@ -199,6 +201,7 @@ const IkGizmoController: React.FC<IkGizmoControllerProps> = ({
   targetQuaternion,
   onTargetDrag,
   onDraggingChange,
+  gizmoHotRef,
 }) => {
   const [targetObj, setTargetObj] = useState<THREE.Group | null>(null);
   const targetMarkerRef = useRef<THREE.Group | null>(null);
@@ -244,9 +247,12 @@ const IkGizmoController: React.FC<IkGizmoControllerProps> = ({
 
     controls.addEventListener('dragging-changed', handleDraggingChanged);
     controls.addEventListener('objectChange', handleObjectChange);
+    // TransformControls tracks the hovered handle in `axis` (set on pointer hover, before the click)
+    gizmoHotRef.current = () => isDragging.current || controls.axis !== null;
     if (isSoftwareGl) invalidate();
 
     return () => {
+      gizmoHotRef.current = () => false;
       controls.removeEventListener('dragging-changed', handleDraggingChanged);
       controls.removeEventListener('objectChange', handleObjectChange);
       controls.detach();
@@ -319,10 +325,16 @@ export interface RoboticsViewportProps {
   plateRadiusM: number | null;
 }
 
-/** Balance plate: follows the physics plate body (aluminium disc with a rubber top). */
-const PlateToolMesh: React.FC<{ physicsWorld: RoboticsPhysicsWorld | null; radiusM: number }> = ({
+/**
+ * Balance plate: follows the physics plate body (aluminium disc with a rubber top), plus a mounting
+ * arm under it reaching back to the wrist flange. In plate-local coordinates the tool axis toward
+ * the wrist is -X (the plate's +Y is the TCP's -X, see PLATE_ALIGN), so the arm runs from the
+ * plate center to x = -mountLengthM. Visual only; the physics plate is the disc.
+ */
+const PlateToolMesh: React.FC<{ physicsWorld: RoboticsPhysicsWorld | null; radiusM: number; mountLengthM: number }> = ({
   physicsWorld,
   radiusM,
+  mountLengthM,
 }) => {
   const ref = useRef<THREE.Group>(null);
   useFrame(() => {
@@ -340,6 +352,15 @@ const PlateToolMesh: React.FC<{ physicsWorld: RoboticsPhysicsWorld | null; radiu
       <mesh position={[0, PLATE_HALF_THICKNESS_M + 0.0005, 0]} receiveShadow>
         <cylinderGeometry args={[radiusM * 0.97, radiusM * 0.97, 0.001, 48]} />
         <meshStandardMaterial color="#1e293b" roughness={0.9} />
+      </mesh>
+      {/* Mounting arm from the wrist flange to the plate center, under the plate */}
+      <mesh position={[-mountLengthM / 2, -PLATE_HALF_THICKNESS_M - 0.006, 0]} castShadow>
+        <boxGeometry args={[mountLengthM, 0.012, 0.024]} />
+        <meshStandardMaterial color="#94a3b8" roughness={0.4} metalness={0.6} />
+      </mesh>
+      <mesh position={[0, -PLATE_HALF_THICKNESS_M - 0.006, 0]} castShadow>
+        <cylinderGeometry args={[0.022, 0.022, 0.012, 24]} />
+        <meshStandardMaterial color="#94a3b8" roughness={0.4} metalness={0.6} />
       </mesh>
       {/* Center target ring */}
       <mesh position={[0, PLATE_HALF_THICKNESS_M + 0.0012, 0]} rotation={[-Math.PI / 2, 0, 0]}>
@@ -378,6 +399,8 @@ export const RoboticsViewport: React.FC<RoboticsViewportProps> = ({
   const orbitRef = useRef<OrbitControlsImpl | null>(null);
   const [gizmoDragging, setGizmoDragging] = useState(false);
   const [objectDragging, setObjectDragging] = useState(false);
+  // Set by the IK gizmo: true while a gizmo handle is hovered or dragged (props must not grab then)
+  const gizmoHotRef = useRef<() => boolean>(() => false);
   const [viewportWheelActive, setViewportWheelActive] = useState(false);
   const [contextLost, setContextLost] = useState(false);
 
@@ -444,9 +467,11 @@ export const RoboticsViewport: React.FC<RoboticsViewportProps> = ({
           orbitRef={orbitRef}
         />
 
-        <LabWorkbench showGrid={showGrid} />
+        <LabWorkbench showGrid={showGrid} specs={sceneObjects} />
 
-        {plateRadiusM !== null && <PlateToolMesh physicsWorld={physicsWorld} radiusM={plateRadiusM} />}
+        {plateRadiusM !== null && (
+          <PlateToolMesh physicsWorld={physicsWorld} radiusM={plateRadiusM} mountLengthM={robot.tcpOffsetFromJ6[1]} />
+        )}
 
         <RobotArmMesh
           config={robot}
@@ -467,6 +492,7 @@ export const RoboticsViewport: React.FC<RoboticsViewportProps> = ({
           selectedObjectId={selectedNodeId}
           onSelectObject={onSelectNode}
           onDragChange={setObjectDragging}
+          isGizmoHot={() => gizmoHotRef.current()}
         />
 
         {goalMarker && (
@@ -490,6 +516,7 @@ export const RoboticsViewport: React.FC<RoboticsViewportProps> = ({
           targetQuaternion={ikTargetQuaternion}
           onTargetDrag={onIkTargetDrag}
           onDraggingChange={setGizmoDragging}
+          gizmoHotRef={gizmoHotRef}
         />
       </Canvas>
     </div>

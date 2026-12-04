@@ -59,6 +59,100 @@ function restHeight(item: InventoryItem): number {
   return b / 2;
 }
 
+/** Robot base radius kept clear of props (m). */
+const BASE_CLEARANCE_M = 0.07;
+
+/**
+ * First free reachable spot on the bench for a footprint of radius `r`: a polar grid in front of
+ * the robot between ~33% and ~72% of its reach (plus `extraRadiusM` for big items like trays,
+ * which only need their near edge in reach), nearest to the usual work area first, not
+ * overlapping `existing` props or the robot base.
+ */
+function findFreeSpot(
+  r: number,
+  height: number,
+  existing: SceneObjectSpec[],
+  reachM: number,
+  extraRadiusM = 0,
+  /** Preferred spot as [x, z] fractions of the Axis-6R-scaled reach (default: straight ahead). */
+  prefer: [number, number] = [0.45, 0],
+  maxRadiusScale = 0.66,
+): Vec3Tuple | null {
+  const s = reachM / 0.92;
+  const step = 0.06 * Math.max(s, 0.5);
+  const candidates: Vec3Tuple[] = [];
+  for (let radius = 0.3 * s; radius <= maxRadiusScale * s + extraRadiusM + 1e-9; radius += step) {
+    for (let deg = -80; deg <= 80; deg += 10) {
+      const t = (deg * Math.PI) / 180;
+      candidates.push([radius * Math.cos(t), height, radius * Math.sin(t)]);
+    }
+  }
+  const [px, pz] = [prefer[0] * s, prefer[1] * s];
+  candidates.sort((p, q) => Math.hypot(p[0] - px, p[2] - pz) - Math.hypot(q[0] - px, q[2] - pz));
+  return (
+    candidates.find(
+      (p) =>
+        Math.hypot(p[0], p[2]) > r + BASE_CLEARANCE_M &&
+        existing.every(
+          (o) => Math.hypot(o.initialPosition[0] - p[0], o.initialPosition[2] - p[2]) > footprintRadius(o) + r + 0.015,
+        ),
+    ) ?? null
+  );
+}
+
+/**
+ * Lay the lab out for a robot's reach. The default layout is designed for the 0.92 m Axis-6R and is
+ * returned unchanged for it (seeded demos depend on it). For smaller arms, props outside ~75% of
+ * reach are moved, in order, to the nearest free reachable spot; props already in reach keep their
+ * place, and anything that cannot fit stays where it was. The input list is not modified.
+ */
+export function layoutForReach(
+  specs: SceneObjectSpec[],
+  reachM: number,
+  /** Bench areas to keep clear, as [x, z, radius] (e.g. under the robot's resting gripper). */
+  keepOut: Array<[number, number, number]> = [],
+): SceneObjectSpec[] {
+  if (reachM >= 0.9) return specs;
+  // Containers first: they are biggest and hardest to fit
+  const order = [...specs].sort((a, b) => Number(b.kind === 'container') - Number(a.kind === 'container'));
+  // Keep-out zones act as invisible round obstacles in the overlap checks
+  const placed: SceneObjectSpec[] = keepOut.map(([x, z, r], i) => ({
+    id: `__keepout_${i}`,
+    name: '',
+    kind: 'sphere',
+    color: '',
+    graspable: false,
+    dimensions: [r, r, r],
+    mass: 0,
+    initialPosition: [x, 0, z],
+    initialQuaternion: [0, 0, 0, 1],
+  }));
+  const result = new Map<string, SceneObjectSpec>();
+  for (const spec of order) {
+    const [x, , z] = spec.initialPosition;
+    const r = footprintRadius(spec);
+    const d = Math.hypot(x, z);
+    const inReach = d <= 0.75 * reachM && d > r + BASE_CLEARANCE_M;
+    const clear = placed.every(
+      (o) => Math.hypot(o.initialPosition[0] - x, o.initialPosition[2] - z) > footprintRadius(o) + r + 0.015,
+    );
+    let next = spec;
+    if (!inReach || !clear) {
+      const isContainer = spec.kind === 'container';
+      const y = spec.initialPosition[1];
+      // Trays go off to the side like on the Axis-6R (only their near edge needs to be in reach);
+      // if nothing fits in reach, fall back to just past the edge of reach rather than far away.
+      const spot =
+        findFreeSpot(r, y, placed, reachM, isContainer ? r : 0, isContainer ? [0.42, -0.4] : [0.45, 0]) ??
+        findFreeSpot(r, y, placed, reachM, isContainer ? r : 0, isContainer ? [0.42, -0.4] : [0.45, 0], 1.0);
+      if (spot) next = { ...spec, initialPosition: spot };
+    }
+    placed.push(next);
+    result.set(spec.id, next);
+  }
+  return specs.map((s) => result.get(s.id) ?? s);
+}
+
 /**
  * Build a scene spec for an inventory item at the first free reachable spot on the bench
  * (polar grid in front of the robot, nearest to the usual work area first). Null if full.
@@ -75,21 +169,7 @@ export function createSpecFromInventory(
   let id = `${item.templateId}_${n}`;
   for (let k = n; existing.some((o) => o.id === id); k++) id = `${item.templateId}_${k + 1}`;
 
-  const r = footprintRadius(item);
-  const candidates: Vec3Tuple[] = [];
-  const s = reachM / 0.92;
-  for (let radius = 0.3 * s; radius <= 0.66 * s + 1e-9; radius += 0.06 * Math.max(s, 0.5)) {
-    for (let deg = -70; deg <= 70; deg += 10) {
-      const t = (deg * Math.PI) / 180;
-      candidates.push([radius * Math.cos(t), restHeight(item), radius * Math.sin(t)]);
-    }
-  }
-  candidates.sort((p, q) => Math.hypot(p[0] - 0.45 * s, p[2]) - Math.hypot(q[0] - 0.45 * s, q[2]));
-  const free = candidates.find((p) =>
-    existing.every(
-      (o) => Math.hypot(o.initialPosition[0] - p[0], o.initialPosition[2] - p[2]) > footprintRadius(o) + r + 0.015,
-    ),
-  );
+  const free = findFreeSpot(footprintRadius(item), restHeight(item), existing, reachM);
   if (!free) return null;
 
   return {

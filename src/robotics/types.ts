@@ -44,6 +44,11 @@ export interface RobotModelConfig {
   style: 'axis6' | 'servo-printed';
   /** Primary link color for 'servo-printed' arms. */
   linkColor?: string;
+  /**
+   * Static collider for the robot's base (flange disc + turret column, centered on the yaw axis),
+   * matching the drawn model so props can't pass through it. Default: Axis-6R pedestal.
+   */
+  pedestal?: { flangeRadius: number; flangeHeight: number; columnRadius: number; columnHeight: number };
   baseOffset: Vec3Tuple;
   tcpOffsetFromJ6: Vec3Tuple;
   maxReachMeters: number;

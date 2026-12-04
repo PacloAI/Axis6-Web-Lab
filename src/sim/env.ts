@@ -220,7 +220,7 @@ export class RobotArmEnv {
   ) {
     this.task = TASKS[taskId];
     this.randomization = randomization;
-    this.physics = new RoboticsPhysicsWorld(DEFAULT_SCENE_OBJECTS);
+    this.physics = new RoboticsPhysicsWorld(DEFAULT_SCENE_OBJECTS, robot.pedestal);
     this.toolDownQuat = computeForwardKinematics(homeAnglesOf(robot), robot).tcpQuaternion;
     if (this.task.tool === 'plate') {
       this.physics.setPlateTool(plateRadiusFor(robot));

@@ -9,15 +9,18 @@ import { ProfileModal } from './components/ProfileModal';
 import { RightSidebar } from './components/RightSidebar';
 import { TopToolbar } from './components/TopToolbar';
 import { TrainingSandboxModal } from './components/TrainingSandboxModal';
+import { LoginPage } from './components/LoginPage';
 import { InventoryModal } from './components/InventoryModal';
 import {
   createSpecFromInventory,
   duplicateSpec,
+  layoutForReach,
   loadSceneObjects,
   saveSceneObjects,
   type InventoryItem,
 } from './robotics/labInventory';
 import {
+  getAuthMode,
   getProfile,
   getSession,
   hydrateSupabaseSession,
@@ -65,6 +68,16 @@ import {
 } from './robotics/robotModel';
 
 const ROBOT_STORAGE_KEY = 'axislab_robot_v1';
+
+/**
+ * Lab layout for a robot: out-of-reach props moved within reach for small arms, keeping a 7 cm
+ * circle clear under the resting gripper (on the hobby arms it rests ~4 cm above the bench and
+ * would shove anything placed there).
+ */
+function labLayoutFor(specs: SceneObjectSpec[], robot: RobotModelConfig): SceneObjectSpec[] {
+  const tcp = computeForwardKinematics(homeAnglesOf(robot), robot).tcpPosition;
+  return layoutForReach(specs, robot.maxReachMeters, [[tcp[0], tcp[2], 0.07]]);
+}
 import {
   computeRobotTelemetry,
   isBottleUprightOnBench,
@@ -80,11 +93,20 @@ import type {
   GripperState,
   JointTuple,
   QuatTuple,
+  RobotModelConfig,
   SceneObjectRuntimeState,
   SceneObjectSpec,
   Vec3Tuple,
 } from './robotics/types';
 import { RoboticsViewport, type CameraPreset } from './scene/RoboticsViewport';
+
+/**
+ * The hosted site (production build with Supabase configured) requires a signed-in account to open
+ * the simulator. `npm run dev`, and any build without Supabase keys, stay open so contributors can
+ * run it locally without an account.
+ * ponytail: client-side gate only; a static SPA can't stop someone running the bundle themselves.
+ */
+const LOGIN_REQUIRED = import.meta.env.PROD && getAuthMode() === 'cloud';
 
 function downloadTextFile(filename: string, content: string, mimeType: string) {
   const blob = new Blob([content], { type: mimeType });
@@ -100,13 +122,29 @@ function downloadTextFile(filename: string, content: string, mimeType: string) {
 
 export default function App() {
   // User account, view routing & Supabase session state
-  const [appView, setAppView] = useState<'landing' | 'simulator'>(() => {
+  const [appView, setAppView] = useState<'landing' | 'simulator' | 'login'>(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       if (params.get('autostart') === '1') return 'simulator';
+      if (window.location.pathname === '/login') return 'login';
     }
     return 'landing';
   });
+
+  // /login has its own URL (shareable, back/forward work); other views live at /
+  const goToLogin = useCallback(() => {
+    window.history.pushState(null, '', '/login');
+    setAppView('login');
+  }, []);
+  const leaveLogin = useCallback((next: 'landing' | 'simulator') => {
+    if (window.location.pathname === '/login') window.history.pushState(null, '', '/');
+    setAppView(next);
+  }, []);
+  useEffect(() => {
+    const onPop = () => setAppView(window.location.pathname === '/login' ? 'login' : 'landing');
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
 
   const [session, setSession] = useState<UserSession | null>(() => getSession());
   const [profile, setProfile] = useState<UserProfile | null>(() => {
@@ -172,10 +210,18 @@ export default function App() {
   }, [sceneObjects]);
   const [inventoryOpen, setInventoryOpen] = useState(false);
   // What the viewer draws: the scene, plus the balance ball while that experiment is active
-  const renderedSceneObjects = useMemo(
-    () => (experiment === 'balance' ? [...sceneObjects, balanceBallSpec()] : sceneObjects),
-    [experiment, sceneObjects],
+  // Lab layout for the selected robot: the saved scene (Axis-6R layout) with out-of-reach props
+  // moved within reach for the smaller arms. The saved scene itself is not changed.
+  const layoutSceneObjects = useMemo(
+    () => labLayoutFor(sceneObjects, robot),
+    [sceneObjects, robot],
   );
+  const renderedSceneObjects = useMemo(
+    () => (experiment === 'balance' ? [...layoutSceneObjects, balanceBallSpec()] : layoutSceneObjects),
+    [experiment, layoutSceneObjects],
+  );
+  // Bumped to rebuild the physics world (e.g. after restoring the default lab set)
+  const [worldVersion, setWorldVersion] = useState(0);
 
   useEffect(() => {
     if (appView !== 'simulator') return;
@@ -183,7 +229,11 @@ export default function App() {
     ensureRapierInitialized().then(() => {
       if (cancelled) return;
       if (!physicsRef.current) {
-        const world = new RoboticsPhysicsWorld(sceneObjectsRef.current);
+        // Built from the selected robot's layout; rebuilt when the robot changes (fixed trays can't move)
+        const world = new RoboticsPhysicsWorld(
+          labLayoutFor(sceneObjectsRef.current, robotRef.current),
+          robotRef.current.pedestal,
+        );
         physicsRef.current = world;
         setObjectStates(world.getObjectStates());
       }
@@ -197,7 +247,7 @@ export default function App() {
         setPhysicsReady(false);
       }
     };
-  }, [appView]);
+  }, [appView, robotId, worldVersion]);
 
   // Robot state
   const [jointAnglesDeg, setJointAnglesDeg] = useState<JointTuple>(
@@ -1163,15 +1213,10 @@ export default function App() {
   }, [selectedNodeId, handleRemoveObject]);
 
   const handleRestoreDefaultScene = useCallback(() => {
-    const world = physicsRef.current;
-    const defaults = new Set(DEFAULT_SCENE_OBJECTS.map((o) => o.id));
-    for (const o of sceneObjectsRef.current) if (!defaults.has(o.id)) world?.removeObject(o.id);
-    const current = new Set(sceneObjectsRef.current.map((o) => o.id));
-    for (const o of DEFAULT_SCENE_OBJECTS) if (!current.has(o.id)) world?.addObject(o);
-    world?.resetObjects();
     sceneObjectsRef.current = DEFAULT_SCENE_OBJECTS;
     setSceneObjects(DEFAULT_SCENE_OBJECTS);
-    if (world) setObjectStates(world.getObjectStates());
+    // Rebuild the world so the defaults are laid out for the current robot's reach
+    setWorldVersion((v) => v + 1);
   }, []);
 
   const handleAuthSuccess = useCallback(
@@ -1196,6 +1241,26 @@ export default function App() {
     setProfile(null);
   }, []);
 
+  // Simulator requested without an account on the hosted site: show the login page instead.
+  // Once Supabase reports the session, this condition clears and the simulator renders.
+  const needsLogin = LOGIN_REQUIRED && appView === 'simulator' && session?.provider !== 'supabase';
+
+  if (appView === 'login' || needsLogin) {
+    return (
+      <LoginPage
+        session={session}
+        profile={profile}
+        loginRequired={LOGIN_REQUIRED}
+        onBack={() => leaveLogin('landing')}
+        onEnterSimulator={() => leaveLogin('simulator')}
+        onAuthSuccess={(nextSession, nextProfile) => {
+          handleAuthSuccess(nextSession, nextProfile);
+          leaveLogin('landing');
+        }}
+      />
+    );
+  }
+
   if (appView === 'landing') {
     return (
       <>
@@ -1203,7 +1268,7 @@ export default function App() {
           session={session}
           profile={profile}
           onEnterSimulator={() => setAppView('simulator')}
-          onOpenAuth={() => setAuthModalOpen(true)}
+          onOpenAuth={goToLogin}
           onSignOut={handleSignOut}
           onOpenProfileModal={() => setProfileModalOpen(true)}
           onOpenFeedbackModal={() => setFeedbackModalOpen(true)}

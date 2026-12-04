@@ -15,13 +15,6 @@ import {
   type UserSession,
 } from '../data/platformStore';
 
-interface AuthModalProps {
-  open: boolean;
-  onClose: () => void;
-  /** Called for guest sessions; cloud sessions arrive via the Supabase auth listener. */
-  onAuthSuccess: (session: UserSession, profile: UserProfile) => void;
-}
-
 /** Google "G" mark for the sign-in button (per Google's sign-in branding guidelines). */
 export const GoogleMark: React.FC = () => (
   <svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true">
@@ -32,19 +25,22 @@ export const GoogleMark: React.FC = () => (
   </svg>
 );
 
-export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAuthSuccess }) => {
+interface AuthFormProps {
+  /** Called for guest sessions; cloud sessions arrive via the Supabase auth listener. */
+  onAuthSuccess: (session: UserSession, profile: UserProfile) => void;
+}
+
+/**
+ * Sign-in form shared by the login page and the simulator's sign-in dialog. Cloud mode:
+ * Google OAuth + email magic link. Guest mode (no backend): optional name, nothing leaves the browser.
+ */
+export const AuthForm: React.FC<AuthFormProps> = ({ onAuthSuccess }) => {
   const mode = getAuthMode();
   const [email, setEmail] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [busy, setBusy] = useState<'email' | 'google' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [linkSentTo, setLinkSentTo] = useState<string | null>(null);
-
-  const close = () => {
-    setError(null);
-    setLinkSentTo(null);
-    onClose();
-  };
 
   const handleEmail = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -74,92 +70,130 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAuthSucce
     e.preventDefault();
     const { session, profile } = startGuestSession(displayName);
     onAuthSuccess(session, profile);
-    close();
   };
 
   return (
-    <Dialog isOpen={open} onOpenChange={(isOpen) => !isOpen && close()} width={420}>
-      <DialogHeader
-        title={mode === 'cloud' ? 'Sign in to AxisLab' : 'Continue as a guest'}
-        subtitle={
-          mode === 'cloud'
-            ? 'Save demonstrations, policies, and preferences across devices.'
-            : 'Accounts are not connected on this deployment.'
-        }
-      />
-      <VStack gap={4} padding={4}>
-        {error && <Banner status="error" title="Sign-in problem" description={error} />}
+    <VStack gap={4}>
+      {error && <Banner status="error" title="Sign-in problem" description={error} />}
 
-        {mode === 'cloud' && linkSentTo && (
+      {mode === 'cloud' && linkSentTo && (
+        <VStack gap={3}>
           <Banner
             status="success"
             title="Check your inbox"
-            description={`We sent a sign-in link to ${linkSentTo}. Open it on this device to finish; you can close this window.`}
+            description={`We sent a sign-in link to ${linkSentTo}. Open it on this device to finish signing in.`}
           />
-        )}
+          <Button label="Use a different email" variant="ghost" onClick={() => setLinkSentTo(null)} />
+        </VStack>
+      )}
 
-        {mode === 'cloud' && !linkSentTo && (
-          <>
+      {mode === 'cloud' && !linkSentTo && (
+        <>
+          <Button
+            label="Continue with Google"
+            variant="secondary"
+            icon={<GoogleMark />}
+            width="100%"
+            isLoading={busy === 'google'}
+            isDisabled={busy !== null}
+            onClick={handleGoogle}
+          />
+          <Divider label="or use email" />
+          <form onSubmit={handleEmail}>
+            <VStack gap={3}>
+              <TextInput
+                label="Email"
+                type="email"
+                value={email}
+                onChange={setEmail}
+                placeholder="you@lab.org"
+                isRequired
+                width="100%"
+              />
+              <TextInput
+                label="Display name (optional, new accounts)"
+                value={displayName}
+                onChange={setDisplayName}
+                placeholder="e.g. Ada Lovelace"
+                width="100%"
+              />
+              <Button
+                type="submit"
+                label="Email me a sign-in link"
+                variant="primary"
+                width="100%"
+                isLoading={busy === 'email'}
+                isDisabled={busy !== null || email.trim() === ''}
+              />
+            </VStack>
+          </form>
+          <Text type="supporting" color="secondary">
+            New here? The same link creates your account; there's no separate sign-up and no password.
+          </Text>
+        </>
+      )}
+
+      {mode === 'guest' && (
+        <form onSubmit={handleGuest}>
+          <VStack gap={3}>
+            {/* Show the account options so people know they exist; they switch on once the site
+                is connected to Supabase (see supabase/SETUP.md). */}
             <Button
               label="Continue with Google"
               variant="secondary"
               icon={<GoogleMark />}
               width="100%"
-              isLoading={busy === 'google'}
-              isDisabled={busy !== null}
-              onClick={handleGoogle}
+              isDisabled
             />
-            <Divider label="or use email" />
-            <form onSubmit={handleEmail}>
-              <VStack gap={3}>
-                <TextInput
-                  label="Email"
-                  type="email"
-                  value={email}
-                  onChange={setEmail}
-                  placeholder="you@lab.org"
-                  isRequired
-                  width="100%"
-                />
-                <TextInput
-                  label="Display name (optional, new accounts)"
-                  value={displayName}
-                  onChange={setDisplayName}
-                  placeholder="e.g. Ada Lovelace"
-                  width="100%"
-                />
-                <Button
-                  type="submit"
-                  label="Email me a sign-in link"
-                  variant="primary"
-                  width="100%"
-                  isLoading={busy === 'email'}
-                  isDisabled={busy !== null || email.trim() === ''}
-                />
-              </VStack>
-            </form>
-          </>
-        )}
+            <Button label="Email me a sign-in link" variant="secondary" width="100%" isDisabled />
+            <Text type="supporting" color="secondary">
+              Google and email sign-in aren't switched on for this site yet.
+            </Text>
+            <Divider label="or continue as a guest" />
+            <TextInput
+              label="Display name (optional)"
+              value={displayName}
+              onChange={setDisplayName}
+              placeholder="Guest"
+              width="100%"
+            />
+            <Button type="submit" label="Continue as guest" variant="primary" width="100%" />
+            <Text type="supporting" color="secondary">
+              Guest mode keeps your profile and work in this browser only.
+            </Text>
+          </VStack>
+        </form>
+      )}
+    </VStack>
+  );
+};
 
-        {mode === 'guest' && (
-          <form onSubmit={handleGuest}>
-            <VStack gap={3}>
-              <TextInput
-                label="Display name (optional)"
-                value={displayName}
-                onChange={setDisplayName}
-                placeholder="Guest"
-                width="100%"
-              />
-              <Button type="submit" label="Continue as guest" variant="primary" width="100%" />
-            </VStack>
-          </form>
-        )}
+interface AuthModalProps {
+  open: boolean;
+  onClose: () => void;
+  onAuthSuccess: (session: UserSession, profile: UserProfile) => void;
+}
 
+/** Quick sign-in dialog (used inside the simulator; the landing page links to the full login page). */
+export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAuthSuccess }) => {
+  const cloud = getAuthMode() === 'cloud';
+  return (
+    <Dialog isOpen={open} onOpenChange={(isOpen) => !isOpen && onClose()} width={420}>
+      <DialogHeader
+        title={cloud ? 'Sign in to AxisLab' : 'Continue as a guest'}
+        subtitle={cloud ? 'Save demonstrations, policies, and preferences across devices.' : 'No account needed.'}
+      />
+      <VStack gap={4} padding={4}>
+        <AuthForm
+          onAuthSuccess={(session, profile) => {
+            onAuthSuccess(session, profile);
+            onClose();
+          }}
+        />
         <Text type="supporting" color="secondary">
-          {mode === 'cloud'
-            ? 'No passwords. Your email is kept only by our sign-in provider and is never shared or shown to others. Profiles and saved work are private to you, and you can delete your account and data at any time from your profile.'
-            : 'Guest mode collects no email. Your profile and work stay in this browser only; clear it any time from your profile.'}
+          {cloud
+            ? 'Your email is kept only by our sign-in provider. Profiles and saved work are private to you; delete your account any time from your profile.'
+            : 'Guest mode collects no email.'}
         </Text>
       </VStack>
     </Dialog>

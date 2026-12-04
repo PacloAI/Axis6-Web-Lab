@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSpecFromInventory, duplicateSpec, inventoryMassKg, LAB_INVENTORY } from './labInventory';
+import { createSpecFromInventory, duplicateSpec, inventoryMassKg, LAB_INVENTORY, layoutForReach } from './labInventory';
 import { DEFAULT_SCENE_OBJECTS } from './robotModel';
 import type { SceneObjectSpec } from './types';
 
@@ -23,6 +23,29 @@ test('duplicating a prop spawns a distinct copy with the same physical propertie
   assert.deepEqual(copy.dimensions, red.dimensions);
   const tray = DEFAULT_SCENE_OBJECTS.find((o) => o.kind === 'container')!;
   assert.equal(duplicateSpec(tray, DEFAULT_SCENE_OBJECTS), null);
+});
+
+test('layoutForReach keeps the Axis-6R layout and brings props within reach of small arms', () => {
+  assert.equal(layoutForReach(DEFAULT_SCENE_OBJECTS, 0.92), DEFAULT_SCENE_OBJECTS);
+  const before = JSON.stringify(DEFAULT_SCENE_OBJECTS);
+  for (const reach of [0.4, 0.3]) {
+    const l = layoutForReach(DEFAULT_SCENE_OBJECTS, reach);
+    assert.deepEqual(l.map((o) => o.id), DEFAULT_SCENE_OBJECTS.map((o) => o.id));
+    for (const o of l) {
+      const [x, , z] = o.initialPosition;
+      const footprint = o.kind === 'container' ? Math.hypot(o.dimensions[0], o.dimensions[2]) / 2 : 0;
+      // Props within ~85% of reach; trays need only their near edge in reach
+      assert.ok(Math.hypot(x, z) - footprint <= 0.85 * reach, `${o.id} out of reach at ${reach}: ${o.initialPosition}`);
+      assert.ok(Math.hypot(x, z) > 0.07, `${o.id} overlaps the robot base`);
+      for (const p of l) {
+        if (p === o) continue;
+        const gap = Math.hypot(p.initialPosition[0] - x, p.initialPosition[2] - z);
+        const r = (s: typeof o) => (s.kind === 'cube' || s.kind === 'container' ? Math.hypot(s.dimensions[0], s.dimensions[2]) / 2 : s.dimensions[0]);
+        assert.ok(gap > r(o) + r(p), `${o.id} overlaps ${p.id} at reach ${reach}`);
+      }
+    }
+  }
+  assert.equal(JSON.stringify(DEFAULT_SCENE_OBJECTS), before, 'input layout is not modified');
 });
 
 test('added items get unique ids and free, reachable, non-overlapping spots', () => {

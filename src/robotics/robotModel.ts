@@ -107,6 +107,8 @@ export const SO101_ROBOT_CONFIG: RobotModelConfig = {
   source: 'TheRobotStudio/SO-ARM100 · so101_new_calib.urdf',
   style: 'servo-printed',
   linkColor: '#f1f5f9',
+  // Horseshoe clamp flange + STS3215 turret, as drawn in ServoArmMesh
+  pedestal: { flangeRadius: 0.055, flangeHeight: 0.0125, columnRadius: 0.041, columnHeight: 0.062 },
   actuators: {
     label: '12 V Feetech STS3215 serial-bus servos',
     busVoltage: 12,
@@ -136,6 +138,8 @@ export const KOCH_V11_ROBOT_CONFIG: RobotModelConfig = {
   source: 'jess-moss/koch-v1-1 · ManiSkill follower_arm_v1.1.urdf',
   style: 'servo-printed',
   linkColor: '#1f2937',
+  // Octagonal desk-clamp plate + XL430 turret, as drawn in ServoArmMesh
+  pedestal: { flangeRadius: 0.047, flangeHeight: 0.011, columnRadius: 0.03, columnHeight: 0.041 },
   actuators: {
     label: '12 V Dynamixel XL430 / XL330 servos',
     busVoltage: 12,

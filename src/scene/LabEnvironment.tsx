@@ -61,9 +61,11 @@ export const StudioEnvironmentRig: React.FC = () => {
 
 interface LabWorkbenchProps {
   showGrid: boolean;
+  /** Current scene; the receiving tray is drawn where this layout puts it (it moves per robot). */
+  specs: SceneObjectSpec[];
 }
 
-export const LabWorkbench: React.FC<LabWorkbenchProps> = ({ showGrid }) => {
+export const LabWorkbench: React.FC<LabWorkbenchProps> = ({ showGrid, specs }) => {
   const { gl } = useThree();
 
   const benchTexture = useMemo(() => {
@@ -77,8 +79,14 @@ export const LabWorkbench: React.FC<LabWorkbenchProps> = ({ showGrid }) => {
     };
   }, [benchTexture]);
 
-  const binSpec = DEFAULT_SCENE_OBJECTS.find((o) => o.id === 'bin_target')!;
+  const binSpec =
+    specs.find((o) => o.id === 'bin_target') ?? DEFAULT_SCENE_OBJECTS.find((o) => o.id === 'bin_target')!;
   const [bx, , bz] = binSpec.initialPosition;
+  // Floor pads follow their prop in the current robot's layout
+  const floorMark = (id: string, fallback: [number, number]): [number, number, number] => {
+    const s = specs.find((o) => o.id === id);
+    return s ? [s.initialPosition[0], 0.001, s.initialPosition[2]] : [fallback[0], 0.001, fallback[1]];
+  };
   const [bw, bh, bd] = binSpec.dimensions;
   const wallT = 0.01;
   const floorT = 0.008;
@@ -141,7 +149,7 @@ export const LabWorkbench: React.FC<LabWorkbenchProps> = ({ showGrid }) => {
       )}
 
       {/* Pick Origin Pad Visual Marker under cube_red */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0.46, 0.001, 0.14]}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={floorMark('cube_red', [0.46, 0.14])}>
         <ringGeometry args={[0.042, 0.052, 32]} />
         <meshBasicMaterial
           color="#f59e0b"
@@ -153,7 +161,7 @@ export const LabWorkbench: React.FC<LabWorkbenchProps> = ({ showGrid }) => {
       </mesh>
 
       {/* Bottle Flip Zone Visual Marker under bottle_flip */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0.5, 0.001, 0.28]}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={floorMark('bottle_flip', [0.5, 0.28])}>
         <ringGeometry args={[0.038, 0.048, 32]} />
         <meshBasicMaterial
           color="#38bdf8"
@@ -222,6 +230,8 @@ interface InteractivePhysicsObjectsProps {
   onSelectObject: (id: string) => void;
   /** Mouse drag started/ended (the viewport disables orbiting while dragging). */
   onDragChange: (dragging: boolean) => void;
+  /** True while an IK gizmo handle is under the pointer or being dragged: the gizmo wins the click. */
+  isGizmoHot: () => boolean;
 }
 
 export const InteractivePhysicsObjects: React.FC<InteractivePhysicsObjectsProps> = ({
@@ -230,6 +240,7 @@ export const InteractivePhysicsObjects: React.FC<InteractivePhysicsObjectsProps>
   selectedObjectId,
   onSelectObject,
   onDragChange,
+  isGizmoHot,
 }) => {
   const dynamicSpecs = useMemo(() => specs.filter((o) => o.kind !== 'container'), [specs]);
 
@@ -448,11 +459,13 @@ export const InteractivePhysicsObjects: React.FC<InteractivePhysicsObjectsProps>
             position={spec.initialPosition}
             quaternion={spec.initialQuaternion}
             onClick={(e) => {
+              if (isGizmoHot()) return;
               e.stopPropagation();
               onSelectObject(spec.id);
             }}
             onPointerDown={(e) => {
-              if (e.button !== 0) return;
+              // Gizmo arrows drawn over a prop must move the arm, not grab the prop behind them
+              if (e.button !== 0 || isGizmoHot()) return;
               e.stopPropagation();
               onSelectObject(spec.id);
               if (physicsWorld?.beginDrag(spec.id)) {
@@ -464,7 +477,7 @@ export const InteractivePhysicsObjects: React.FC<InteractivePhysicsObjectsProps>
             }}
             onPointerOver={(e) => {
               e.stopPropagation();
-              if (!draggingRef.current) gl.domElement.style.cursor = 'grab';
+              if (!draggingRef.current && !isGizmoHot()) gl.domElement.style.cursor = 'grab';
             }}
             onPointerOut={() => {
               if (!draggingRef.current) gl.domElement.style.cursor = 'auto';
