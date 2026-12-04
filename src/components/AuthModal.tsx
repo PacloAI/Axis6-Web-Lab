@@ -172,16 +172,24 @@ interface AuthModalProps {
   open: boolean;
   onClose: () => void;
   onAuthSuccess: (session: UserSession, profile: UserProfile) => void;
+  /** Set when a guest tried an account-only feature, e.g. "Exporting datasets". */
+  reason?: string | null;
 }
 
 /** Quick sign-in dialog (used inside the simulator; the landing page links to the full login page). */
-export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAuthSuccess }) => {
+export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAuthSuccess, reason }) => {
   const cloud = getAuthMode() === 'cloud';
   return (
     <Dialog isOpen={open} onOpenChange={(isOpen) => !isOpen && onClose()} width={420}>
       <DialogHeader
         title={cloud ? 'Sign in to AxisLab' : 'Continue as a guest'}
-        subtitle={cloud ? 'Save demonstrations, policies, and preferences across devices.' : 'No account needed.'}
+        subtitle={
+          reason
+            ? `${reason} needs a free account. Guests can still drive the arms, record a few demos and play them back.`
+            : cloud
+              ? 'Save demonstrations, policies, and preferences across devices.'
+              : 'No account needed.'
+        }
       />
       <VStack gap={4} padding={4}>
         <AuthForm

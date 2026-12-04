@@ -101,12 +101,14 @@ import type {
 import { RoboticsViewport, type CameraPreset } from './scene/RoboticsViewport';
 
 /**
- * The hosted site (production build with Supabase configured) requires a signed-in account to open
- * the simulator. `npm run dev`, and any build without Supabase keys, stay open so contributors can
- * run it locally without an account.
+ * On the hosted site (production build with Supabase configured) visitors who aren't signed in get
+ * the guest lab: driving the arms, the default scene and up to GUEST_DEMO_LIMIT recordings. Export,
+ * RL training, the hardware bridge and custom props need an account. `npm run dev`, and any build
+ * without Supabase keys, have no limits so contributors can run everything locally.
  * ponytail: client-side gate only; a static SPA can't stop someone running the bundle themselves.
  */
-const LOGIN_REQUIRED = import.meta.env.PROD && getAuthMode() === 'cloud';
+const GUEST_LIMITS = import.meta.env.PROD && getAuthMode() === 'cloud';
+const GUEST_DEMO_LIMIT = 3;
 
 function downloadTextFile(filename: string, content: string, mimeType: string) {
   const blob = new Blob([content], { type: mimeType });
@@ -152,6 +154,23 @@ export default function App() {
     return s ? getProfile(s.userId) : null;
   });
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const fullAccess = !GUEST_LIMITS || session?.provider === 'supabase';
+  // Why the sign-in dialog opened (a locked feature), or null for a plain sign-in
+  const [lockedFeature, setLockedFeature] = useState<string | null>(null);
+  const requireAccount = useCallback(
+    (feature: string, run: () => void) => {
+      if (fullAccess) return run();
+      setLockedFeature(feature);
+      setAuthModalOpen(true);
+    },
+    [fullAccess],
+  );
+  const closeAuthModal = useCallback(() => {
+    setAuthModalOpen(false);
+    setLockedFeature(null);
+  }, []);
+  // Recordings a guest made in this visit (seed demos don't count)
+  const [guestRecordings, setGuestRecordings] = useState(0);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [feedbackModalOpen, setFeedbackModalOpen] = useState(false);
 
@@ -640,6 +659,11 @@ export default function App() {
   }, []);
 
   const handleToggleRecord = useCallback(() => {
+    if (!isRecording && !fullAccess && guestRecordings >= GUEST_DEMO_LIMIT) {
+      setLockedFeature(`Recording more than ${GUEST_DEMO_LIMIT} demonstrations`);
+      setAuthModalOpen(true);
+      return;
+    }
     if (!isRecording) {
       setIsPlayingDemo(false);
       recordingFramesRef.current = [];
@@ -666,12 +690,13 @@ export default function App() {
       });
 
       setDemonstrations((prev) => [newDemo, ...prev]);
+      setGuestRecordings((n) => n + 1);
       setActiveDemoId(newDemo.id);
       setSelectedFrameIndex(0);
       playbackTimeRef.current = 0;
       setPlaybackTimeMs(0);
     }
-  }, [isRecording, demoNameInput, taskType, recordSnapshotFrame]);
+  }, [isRecording, demoNameInput, taskType, recordSnapshotFrame, fullAccess, guestRecordings]);
 
   const handleCaptureKeyframe = useCallback(() => {
     if (!isRecording) return;
@@ -1241,16 +1266,11 @@ export default function App() {
     setProfile(null);
   }, []);
 
-  // Simulator requested without an account on the hosted site: show the login page instead.
-  // Once Supabase reports the session, this condition clears and the simulator renders.
-  const needsLogin = LOGIN_REQUIRED && appView === 'simulator' && session?.provider !== 'supabase';
-
-  if (appView === 'login' || needsLogin) {
+  if (appView === 'login') {
     return (
       <LoginPage
         session={session}
         profile={profile}
-        loginRequired={LOGIN_REQUIRED}
         onBack={() => leaveLogin('landing')}
         onEnterSimulator={() => leaveLogin('simulator')}
         onAuthSuccess={(nextSession, nextProfile) => {
@@ -1327,10 +1347,10 @@ export default function App() {
         onTogglePlayDemo={() =>
           isPlayingDemo ? handlePauseDemo() : handlePlayDemo()
         }
-        onExportJSON={handleExportJSON}
-        onExportCSV={handleExportCSV}
-        onOpenBridgeModal={() => setBridgeModalOpen(true)}
-        onOpenTrainingSandbox={() => setTrainingOpen(true)}
+        onExportJSON={() => requireAccount('Exporting datasets', handleExportJSON)}
+        onExportCSV={() => requireAccount('Exporting datasets', handleExportCSV)}
+        onOpenBridgeModal={() => requireAccount('The hardware bridge', () => setBridgeModalOpen(true))}
+        onOpenTrainingSandbox={() => requireAccount('RL training', () => setTrainingOpen(true))}
         robotId={robotId}
         onSelectRobot={(id) => {
           setIsPlayingDemo(false);
@@ -1352,7 +1372,7 @@ export default function App() {
       <div className="flex flex-1 min-h-0 overflow-hidden">
         <LeftSidebar
           sceneObjects={sceneObjects}
-          onOpenInventory={() => setInventoryOpen(true)}
+          onOpenInventory={() => requireAccount('Adding custom props', () => setInventoryOpen(true))}
           onRemoveObject={handleRemoveObject}
           onDuplicateObject={handleDuplicateObject}
           robot={robot}
@@ -1492,8 +1512,9 @@ export default function App() {
 
       <AuthModal
         open={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
+        onClose={closeAuthModal}
         onAuthSuccess={handleAuthSuccess}
+        reason={lockedFeature}
       />
 
       <ProfileModal

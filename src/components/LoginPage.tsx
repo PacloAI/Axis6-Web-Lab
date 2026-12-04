@@ -13,8 +13,6 @@ interface LoginPageProps {
   onBack: () => void;
   onEnterSimulator: () => void;
   onAuthSuccess: (session: UserSession, profile: UserProfile) => void;
-  /** Hosted site: the simulator needs a real account (guest sessions don't count). */
-  loginRequired?: boolean;
 }
 
 const BENEFITS = [
@@ -48,10 +46,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   onBack,
   onEnterSimulator,
   onAuthSuccess,
-  loginRequired = false,
 }) => {
   const cloud = getAuthMode() === 'cloud';
-  const signedIn = Boolean(session && profile) && (!loginRequired || session?.provider === 'supabase');
 
   return (
     <div
@@ -73,7 +69,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       <main className="flex flex-1 items-center justify-center px-6 py-12">
         <div className="grid w-full max-w-4xl gap-6 md:grid-cols-[1.1fr_1fr]">
           <Card padding={6}>
-            {signedIn && session && profile ? (
+            {session && profile ? (
               <VStack gap={4}>
                 <Heading level={1}>You're signed in</Heading>
                 <Text color="secondary">
@@ -123,19 +119,17 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 <CheckList items={PRIVACY} />
               </VStack>
             </Card>
-            {!loginRequired && (
-              <Text type="supporting" color="secondary">
-                You can also use the simulator without signing in.{' '}
-                <button
-                  type="button"
-                  onClick={onEnterSimulator}
-                  className="cursor-pointer text-[var(--color-text-accent)] underline underline-offset-2"
-                >
-                  Open it now
-                </button>
-                .
-              </Text>
-            )}
+            <Text type="supporting" color="secondary">
+              You can also try the simulator without signing in.{' '}
+              <button
+                type="button"
+                onClick={onEnterSimulator}
+                className="cursor-pointer text-[var(--color-text-accent)] underline underline-offset-2"
+              >
+                Open it now
+              </button>
+              .
+            </Text>
           </VStack>
         </div>
       </main>
