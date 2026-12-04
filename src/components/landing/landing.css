@@ -46,8 +46,18 @@
 .pl :where(p, h1, h2, h3, h4, li, span, small, b, strong, em, code, pre, figcaption) { color: inherit; }
 .pl > .pl-content { position: relative; z-index: 1; }
 
-.pl-bg { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; display: block; pointer-events: none; opacity: 0.55; }
-.pl[data-theme="light"] .pl-bg { opacity: 0.5; }
+/* Fixed blue-to-black gradient behind everything (a fixed layer, so it doesn't stretch with the page) */
+.pl::before { content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background:
+    radial-gradient(ellipse 80% 60% at 50% -10%, rgba(37, 99, 235, 0.55), transparent 70%),
+    radial-gradient(ellipse 60% 50% at 100% 100%, rgba(14, 116, 144, 0.35), transparent 70%),
+    radial-gradient(ellipse 50% 40% at 0% 60%, rgba(30, 58, 138, 0.35), transparent 70%),
+    linear-gradient(180deg, #0a1428 0%, #05070d 55%, #020305 100%); }
+.pl[data-theme="light"]::before {
+  background:
+    radial-gradient(ellipse 80% 60% at 50% -10%, rgba(96, 165, 250, 0.45), transparent 70%),
+    radial-gradient(ellipse 60% 50% at 100% 100%, rgba(125, 211, 252, 0.35), transparent 70%),
+    linear-gradient(180deg, #eaf1fb 0%, #f3f5f9 60%, #f6f7f9 100%); }
 
 .pl-tag { font: 12px var(--mono); letter-spacing: 0.12em; color: var(--mute); }
 .pl-wrap { padding: 0 var(--pad); max-width: 1280px; margin: 0 auto; }
@@ -103,13 +113,9 @@
   letter-spacing: -0.055em; color: var(--fg); user-select: none; cursor: pointer; margin: 18px 0 0; padding-bottom: 0.06em; }
 .pl-word span { display: inline-block; color: transparent; }
 .pl-word canvas { position: absolute; pointer-events: none; transition: opacity 0.2s; }
-.pl-by { margin-top: 10px; padding: 4px 12px; font: 500 15px var(--mono); letter-spacing: 0.32em; color: var(--fg);
-  background: color-mix(in srgb, var(--bg) 88%, transparent); box-shadow: 0 0 18px 8px color-mix(in srgb, var(--bg) 80%, transparent); }
+.pl-by { margin-top: 10px; font: 500 15px var(--mono); letter-spacing: 0.32em; color: var(--desc); }
 .pl-sub { font-size: clamp(20px, 2.4vw, 30px); font-weight: 500; letter-spacing: -0.02em; max-width: 26em; margin: 14px 0; }
-.pl-lead { color: var(--desc); max-width: min(38em, 100%); font-size: clamp(15px, 1.25vw, 17px);
-  background: color-mix(in srgb, var(--bg) 88%, transparent); padding: 6px 14px;
-  box-shadow: 0 0 24px 10px color-mix(in srgb, var(--bg) 80%, transparent); }
-.pl-hero .pl-sub, .pl-hero .pl-lead { text-shadow: 0 0 18px var(--bg), 0 0 6px var(--bg); }
+.pl-lead { color: var(--desc); max-width: min(38em, 100%); font-size: clamp(15px, 1.25vw, 17px); }
 .pl-cta { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 30px; }
 .pl-cue { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); display: flex; flex-direction: column;
   align-items: center; gap: 10px; font: 11px var(--mono); letter-spacing: 0.18em; color: var(--mute); }
@@ -118,7 +124,7 @@
   55% { transform: scaleY(1); transform-origin: bottom; } 100% { transform: scaleY(0); transform-origin: bottom; } }
 
 /* paper sections: a narrow tag column and a body column, like the reference's project pages */
-.pl-glass { background: color-mix(in srgb, var(--bg) 90%, transparent); }
+.pl-glass { background: color-mix(in srgb, var(--bg) 62%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 .pl-paper { border: 1px solid var(--line); padding: 0 clamp(20px, 4vw, 56px); margin-bottom: clamp(64px, 10vw, 120px); }
 .pl-row { display: grid; grid-template-columns: 200px 1fr; gap: 24px; padding: 40px 0; border-top: 1px solid var(--line); scroll-margin-top: calc(var(--nav) + 16px); }
 .pl-row:first-child { border-top: 0; }
@@ -206,3 +212,44 @@
   .pl *, .pl *::before, .pl *::after { animation: none !important; transition: none !important; }
   .pl-rv { opacity: 1; transform: none; }
 }
+
+/* ---- login page (/login): same tokens, two glass panels ---- */
+.pl-login { min-height: 100vh; display: flex; flex-direction: column; }
+.pl-login-main { flex: 1; width: 100%; display: grid; grid-template-columns: 1.15fr 1fr; gap: 24px; align-items: start;
+  padding-top: clamp(32px, 8vh, 96px); padding-bottom: 64px; max-width: 1040px; }
+.pl-login-card { border: 1px solid var(--line); padding: clamp(24px, 4vw, 44px); }
+.pl-login-card h1 { font-size: clamp(32px, 4vw, 48px); letter-spacing: -0.04em; margin: 12px 0 10px; }
+.pl-login-sub { color: var(--desc); margin-bottom: 26px; }
+.pl-login-card .pl-cta { justify-content: flex-start; }
+.pl-login-side { display: flex; flex-direction: column; gap: 16px; }
+.pl-login-panel { border: 1px solid var(--line); padding: 22px 24px; }
+.pl-list { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.pl-list li { position: relative; padding-left: 22px; color: var(--desc); font-size: 15px; line-height: 1.45; }
+.pl-list li::before { content: ""; position: absolute; left: 2px; top: 0.55em; width: 7px; height: 7px; background: var(--acc); }
+.pl-login .pl-note button.pl-link { font: inherit; letter-spacing: 0.08em; }
+@media (max-width: 860px) { .pl-login-main { grid-template-columns: 1fr; } }
+
+/* The shared sign-in form is built from Astryx components: retune its tokens to this design
+   (square corners, Geist, the page's lines and ink) instead of forking the form. */
+.pl-auth {
+  --radius-element: 0;
+  --radius-container: 0;
+  --font-family-body: "Geist", system-ui, sans-serif;
+  --font-family-heading: "Geist", system-ui, sans-serif;
+  --color-border: var(--line);
+  --color-accent: var(--fg);
+  --color-background-surface: color-mix(in srgb, var(--bg) 55%, transparent);
+  --color-background-muted: color-mix(in srgb, var(--fg) 6%, transparent);
+  --color-text-primary: var(--fg);
+  --color-text-secondary: var(--mute);
+  color: var(--fg);
+}
+/* Buttons inside the form: same square 1px-ink buttons as the rest of the page
+   (unlayered, so this wins over the Astryx layer without !important) */
+.pl-auth button { min-height: 48px; border: 1px solid var(--fg); background: transparent; color: var(--fg);
+  font: 500 15px "Geist", sans-serif; transition: background 0.25s, color 0.25s; }
+.pl-auth button:hover:not(:disabled) { background: var(--fg); color: var(--bg); }
+.pl-auth button[type="submit"] { background: var(--fg); color: var(--bg); }
+.pl-auth button[type="submit"]:hover:not(:disabled) { background: color-mix(in srgb, var(--fg) 85%, var(--bg)); }
+.pl-auth button:disabled { opacity: 0.45; cursor: not-allowed; }
+.pl-auth input { font-family: "Geist", sans-serif; }

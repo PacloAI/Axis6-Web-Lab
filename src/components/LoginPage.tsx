@@ -1,11 +1,8 @@
 import React from 'react';
-import { ArrowLeft, ArrowRight, Check, ShieldCheck } from 'lucide-react';
-import { Button } from '@astryxdesign/core/Button';
-import { Card } from '@astryxdesign/core/Card';
-import { HStack, VStack } from '@astryxdesign/core/Stack';
-import { Heading, Text } from '@astryxdesign/core/Text';
 import { getAuthMode, type UserProfile, type UserSession } from '../data/platformStore';
 import { AuthForm } from './AuthModal';
+import { Logo, THEME_KEY } from './LandingPage';
+import './landing/landing.css';
 
 interface LoginPageProps {
   session: UserSession | null;
@@ -16,123 +13,103 @@ interface LoginPageProps {
 }
 
 const BENEFITS = [
-  'Save demonstrations and trained policies',
-  'Keep simulator preferences across devices',
-  'Pick up training where you left off',
+  'save demonstrations and trained policies',
+  'export datasets (JSON / CSV) and train with RL',
+  'keep simulator preferences across devices',
 ];
 
 const PRIVACY = [
-  'No passwords: Google or a one-time email link',
-  'Your email stays with the sign-in provider, never in app tables',
-  'Profiles and saved work are visible only to you',
-  'Delete your account and data any time',
+  'no passwords: Google or a one-time email link',
+  'your email stays with the sign-in provider, never in app tables',
+  'profiles and saved work are visible only to you',
+  'delete your account and data any time',
 ];
 
-const CheckList: React.FC<{ items: string[] }> = ({ items }) => (
-  <VStack gap={2}>
+const List: React.FC<{ items: string[] }> = ({ items }) => (
+  <ul className="pl-list">
     {items.map((item) => (
-      <HStack key={item} gap={2} align="start">
-        <Check size={16} className="mt-0.5 shrink-0 text-[var(--color-text-accent)]" />
-        <Text color="secondary">{item}</Text>
-      </HStack>
+      <li key={item}>{item}</li>
     ))}
-  </VStack>
+  </ul>
 );
 
-/** Full-page sign-in at /login (two columns: form, then what you get and the privacy promises). */
-export const LoginPage: React.FC<LoginPageProps> = ({
-  session,
-  profile,
-  onBack,
-  onEnterSimulator,
-  onAuthSuccess,
-}) => {
+/** Full-page sign-in at /login, in the landing page's paclo design (same gradient, nav and glass panels). */
+export const LoginPage: React.FC<LoginPageProps> = ({ session, profile, onBack, onEnterSimulator, onAuthSuccess }) => {
   const cloud = getAuthMode() === 'cloud';
+  const theme = typeof window !== 'undefined' && window.localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark';
 
   return (
-    <div
-      className="flex min-h-screen flex-col bg-[var(--color-background-body)] text-[var(--color-text-primary)]"
-      style={{
-        backgroundImage:
-          'linear-gradient(var(--color-border) 1px, transparent 1px), linear-gradient(90deg, var(--color-border) 1px, transparent 1px)',
-        backgroundSize: '48px 48px',
-        backgroundPosition: '-1px -1px',
-      }}
-    >
-      <header className="border-b border-[var(--color-border)] bg-[var(--color-background-body)]/90 backdrop-blur">
-        <nav aria-label="Login" className="flex w-full items-center justify-between gap-4 px-6 py-4 lg:px-12">
-          <span className="font-mono-tabular text-sm font-semibold tracking-wide">AxisLab 6</span>
-          <Button label="Back to home" variant="ghost" icon={<ArrowLeft size={14} />} onClick={onBack} />
+    <div className="pl" data-theme={theme}>
+      <div className="pl-content pl-login">
+        <nav className="pl-nav" aria-label="Login">
+          <button type="button" className="pl-brand" onClick={onBack} aria-label="AxisLab home">
+            <Logo />
+            axislab <small>by paclo</small>
+          </button>
+          <span />
+          <div className="pl-act">
+            <button type="button" className="pl-textbtn" onClick={onBack}>
+              ← back to home
+            </button>
+          </div>
         </nav>
-      </header>
 
-      <main className="flex flex-1 items-center justify-center px-6 py-12">
-        <div className="grid w-full max-w-4xl gap-6 md:grid-cols-[1.1fr_1fr]">
-          <Card padding={6}>
+        <main className="pl-wrap pl-login-main">
+          <section className="pl-glass pl-login-card">
             {session && profile ? (
-              <VStack gap={4}>
-                <Heading level={1}>You're signed in</Heading>
-                <Text color="secondary">
-                  Signed in as <strong className="text-[var(--color-text-primary)]">{profile.displayName}</strong>
+              <>
+                <span className="pl-tag">signed in</span>
+                <h1>you're in, {profile.displayName}</h1>
+                <p className="pl-login-sub">
                   {session.provider === 'local'
-                    ? ' (guest, data stays in this browser).'
+                    ? 'guest session: your work stays in this browser'
                     : session.email
-                      ? ` (${session.email}).`
-                      : '.'}
-                </Text>
-                <HStack gap={2} wrap="wrap">
-                  <Button label="Open simulator" variant="primary" icon={<ArrowRight size={14} />} onClick={onEnterSimulator} />
-                  <Button label="Back to home" variant="ghost" onClick={onBack} />
-                </HStack>
-              </VStack>
+                      ? `signed in as ${session.email}`
+                      : 'signed in'}
+                </p>
+                <div className="pl-cta">
+                  <button type="button" className="pl-btn solid" onClick={onEnterSimulator}>
+                    open the lab <i>→</i>
+                  </button>
+                  <button type="button" className="pl-btn ghost" onClick={onBack}>
+                    back to home
+                  </button>
+                </div>
+              </>
             ) : (
-              <VStack gap={5}>
-                <VStack gap={1}>
-                  <span className="font-mono-tabular text-xs tracking-widest text-[var(--color-text-accent)]">
-                    LOG IN
-                  </span>
-                  <Heading level={1}>Log in to AxisLab</Heading>
-                  <Text color="secondary">
-                    {cloud
-                      ? 'Use Google or get a one-time link by email.'
-                      : 'Use Google or email once accounts are switched on, or start now as a guest.'}
-                  </Text>
-                </VStack>
-                <AuthForm onAuthSuccess={onAuthSuccess} />
-              </VStack>
+              <>
+                <span className="pl-tag">log in</span>
+                <h1>log in to axislab</h1>
+                <p className="pl-login-sub">
+                  {cloud
+                    ? 'use Google or get a one-time link by email'
+                    : 'use Google or email once accounts are switched on, or start now as a guest'}
+                </p>
+                <div className="pl-auth">
+                  <AuthForm onAuthSuccess={onAuthSuccess} />
+                </div>
+              </>
             )}
-          </Card>
+          </section>
 
-          <VStack gap={4}>
-            <Card padding={5}>
-              <VStack gap={3}>
-                <Heading level={3}>What you get</Heading>
-                <CheckList items={BENEFITS} />
-              </VStack>
-            </Card>
-            <Card padding={5}>
-              <VStack gap={3}>
-                <HStack gap={2} align="center">
-                  <ShieldCheck size={16} className="text-[var(--color-text-accent)]" />
-                  <Heading level={3}>Privacy</Heading>
-                </HStack>
-                <CheckList items={PRIVACY} />
-              </VStack>
-            </Card>
-            <Text type="supporting" color="secondary">
-              You can also try the simulator without signing in.{' '}
-              <button
-                type="button"
-                onClick={onEnterSimulator}
-                className="cursor-pointer text-[var(--color-text-accent)] underline underline-offset-2"
-              >
-                Open it now
+          <aside className="pl-login-side">
+            <section className="pl-glass pl-login-panel">
+              <span className="pl-tag">what you get</span>
+              <List items={BENEFITS} />
+            </section>
+            <section className="pl-glass pl-login-panel">
+              <span className="pl-tag">privacy</span>
+              <List items={PRIVACY} />
+            </section>
+            <p className="pl-note">
+              or try the lab without an account.{' '}
+              <button type="button" className="pl-link" onClick={onEnterSimulator}>
+                open it now <i>→</i>
               </button>
-              .
-            </Text>
-          </VStack>
-        </div>
-      </main>
+            </p>
+          </aside>
+        </main>
+      </div>
     </div>
   );
 };

@@ -1,12 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { UserProfile, UserSession } from '../data/platformStore';
-import { mountAsciiBackground, mountPixelWord } from './landing/effects';
+import { mountPixelWord } from './landing/effects';
 import './landing/landing.css';
 
 const SIMULATOR_PREVIEW_SRC = '/media/axislab-simulator-preview.png';
 const REPO_URL = 'https://github.com/madiwka1/Robot-ARM-Real-Physics-Based-Sim-';
 const PACLO_URL = 'https://paclo.online/';
-const THEME_KEY = 'axislab_landing_theme';
+export const THEME_KEY = 'axislab_landing_theme';
 const WORD = 'axislab';
 
 interface LandingPageProps {
@@ -88,7 +88,7 @@ const NAV = [
 ];
 
 /** paclo mark: rounded square with the "p" and the diamond, inked in the current theme. */
-const Logo: React.FC = () => (
+export const Logo: React.FC = () => (
   <svg viewBox="0 0 512 512" aria-hidden="true">
     <rect width="512" height="512" rx="96" fill="currentColor" />
     <g transform="translate(-22 0)">
@@ -131,7 +131,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   onOpenFeedbackModal,
 }) => {
   const rootRef = useRef<HTMLDivElement>(null);
-  const bgRef = useRef<HTMLCanvasElement>(null);
   const wordRef = useRef<HTMLHeadingElement>(null);
   const [theme, setTheme] = useState<'dark' | 'light'>(() =>
     typeof window !== 'undefined' && window.localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark',
@@ -142,11 +141,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     window.localStorage.setItem(THEME_KEY, theme);
   }, [theme]);
 
-  // Canvas effects (ASCII robot background, pixel wordmark) and scroll reveal
+  // Pixel wordmark and scroll reveal
   useEffect(() => {
     const root = rootRef.current;
-    if (!root || !bgRef.current || !wordRef.current) return;
-    const stopBg = mountAsciiBackground(bgRef.current, root);
+    if (!root || !wordRef.current) return;
     const stopWord = mountPixelWord(wordRef.current, root);
     const items = root.querySelectorAll('.pl-rv');
     const io =
@@ -164,7 +162,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         : null;
     items.forEach((el) => (io ? io.observe(el) : el.classList.add('in')));
     return () => {
-      stopBg();
       stopWord();
       io?.disconnect();
     };
@@ -179,7 +176,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
   return (
     <div ref={rootRef} className="pl" data-theme={theme}>
-      <canvas ref={bgRef} className="pl-bg" aria-hidden="true" />
 
       <div className="pl-content">
         <nav className="pl-nav" aria-label="Main">
