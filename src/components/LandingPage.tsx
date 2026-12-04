@@ -4,7 +4,7 @@ import { mountPixelWord } from './landing/effects';
 import './landing/landing.css';
 
 const SIMULATOR_PREVIEW_SRC = '/media/axislab-simulator-preview.png';
-const REPO_URL = 'https://github.com/madiwka1/Robot-ARM-Real-Physics-Based-Sim-';
+const REPO_URL = 'https://github.com/PacloAI/Axis6-Web-Lab';
 const PACLO_URL = 'https://paclo.online/';
 export const THEME_KEY = 'axislab_landing_theme';
 const WORD = 'axislab';

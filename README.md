@@ -12,7 +12,7 @@
 [![Unit Tests](https://img.shields.io/badge/Unit%20Tests-38%20Passing%20(node%3Atest)-16A34A?style=flat-square)](#testing)
 [![Robots](https://img.shields.io/badge/Robots-Axis--6R%20%C2%B7%20SO--101%20%C2%B7%20Koch%20v1.1-F59E0B?style=flat-square)](#51-robot-configuration-space)
 [![Training](https://img.shields.io/badge/In--Browser%20RL-ARS%20(Web%20Worker)-7C3AED?style=flat-square)](#58-training-environment--augmented-random-search)
-[![License](https://img.shields.io/badge/License-Unlicensed%20%2F%20Private%20Pkg-64748B?style=flat-square)](#15-license)
+[![License](https://img.shields.io/badge/License-MIT-64748B?style=flat-square)](LICENSE)
 
 [Abstract](#1-abstract) · [Technical Architecture](#4-technical-architecture) · [Mathematical Foundations](#5-mathematical-foundations) · [Feature Matrix](#6-feature-matrix) · [Installation](#7-installation-and-quick-start) · [Dataset Schema](#9-dataset-specification) · [Benchmarking](#11-benchmarking) · [Roadmap](#13-roadmap)
 
@@ -802,7 +802,7 @@ If you reference AxisLab 6 in academic coursework, technical reports, or robotic
   title   = {{AxisLab 6}: Browser-Based 6-DOF Robotic Arm Training and Demonstration Simulator},
   author  = {{AxisLab 6 Contributors}},
   year    = {2026},
-  url     = {https://github.com/madiwka1/Robot-ARM-Real-Physics-Based-Sim-},
+  url     = {https://github.com/PacloAI/Axis6-Web-Lab},
   note    = {WebAssembly Rapier3D, Three.js, and 6-DOF Damped Least-Squares IK playground}
 }
 ```
@@ -811,7 +811,7 @@ If you reference AxisLab 6 in academic coursework, technical reports, or robotic
 
 ## 15. License
 
-No standalone `LICENSE` file is currently present in the root directory, and `package.json` specifies `"private": true`. *(Starter template headers in the initial project scaffolding carried `SPDX-License-Identifier: Apache-2.0`; an explicit open-source license file such as `Apache-2.0` or `MIT` should be added to the repository root prior to public distribution.)*
+Released under the [MIT License](LICENSE). Copyright (c) 2026 paclo (paclo.online).
 
 ---
 
