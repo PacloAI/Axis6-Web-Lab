@@ -1,6 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSpecFromInventory, duplicateSpec, inventoryMassKg, LAB_INVENTORY, layoutForReach } from './labInventory';
+import {
+  createFloorMarker,
+  createSpecFromInventory,
+  DEFAULT_FLOOR_MARKERS,
+  duplicateSpec,
+  floorMarkerPosition,
+  inventoryMassKg,
+  LAB_INVENTORY,
+  layoutForReach,
+} from './labInventory';
 import { DEFAULT_SCENE_OBJECTS } from './robotModel';
 import type { SceneObjectSpec } from './types';
 
@@ -62,4 +71,19 @@ test('added items get unique ids and free, reachable, non-overlapping spots', ()
     }
     scene = [...scene, spec];
   }
+});
+
+test('floor markers follow their prop until moved, and new markers get unique ids', () => {
+  const pick = DEFAULT_FLOOR_MARKERS.find((m) => m.id === 'marker_pick')!;
+  const cube = DEFAULT_SCENE_OBJECTS.find((o) => o.id === 'cube_red')!;
+  assert.deepEqual(floorMarkerPosition(pick, DEFAULT_SCENE_OBJECTS), [cube.initialPosition[0], cube.initialPosition[2]]);
+  assert.deepEqual(floorMarkerPosition({ ...pick, position: [0.1, 0.2] }, DEFAULT_SCENE_OBJECTS), [0.1, 0.2]);
+  // The followed prop was removed: nothing to draw
+  assert.equal(floorMarkerPosition(pick, DEFAULT_SCENE_OBJECTS.filter((o) => o.id !== 'cube_red')), null);
+
+  const a = createFloorMarker('square', DEFAULT_FLOOR_MARKERS);
+  const b = createFloorMarker('square', [...DEFAULT_FLOOR_MARKERS, a]);
+  assert.notEqual(a.id, b.id);
+  assert.notDeepEqual(a.position, b.position);
+  assert.equal(a.shape, 'square');
 });

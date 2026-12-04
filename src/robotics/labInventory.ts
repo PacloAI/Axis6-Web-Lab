@@ -4,7 +4,7 @@
  * Pure logic (no DOM except guarded localStorage) so it runs under node:test.
  */
 import { DEFAULT_SCENE_OBJECTS } from './robotModel';
-import type { SceneObjectKind, SceneObjectSpec, Vec3Tuple } from './types';
+import type { FloorMarker, SceneObjectKind, SceneObjectSpec, Vec3Tuple } from './types';
 
 export interface InventoryItem {
   templateId: string;
@@ -224,6 +224,67 @@ export function saveSceneObjects(objects: SceneObjectSpec[]): void {
   if (typeof window === 'undefined' || !window.localStorage) return;
   try {
     window.localStorage.setItem(SCENE_STORAGE_KEY, JSON.stringify(objects));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+// ---- Floor markers (labels painted on the bench) ----
+
+/** The pick ring under the red cube and the flip ring under the bottle, as in the original lab. */
+export const DEFAULT_FLOOR_MARKERS: FloorMarker[] = [
+  { id: 'marker_pick', shape: 'circle', color: '#f59e0b', sizeM: 0.052, position: null, followId: 'cube_red' },
+  { id: 'marker_flip', shape: 'circle', color: '#38bdf8', sizeM: 0.048, position: null, followId: 'bottle_flip' },
+];
+
+const MARKER_COLORS = ['#f59e0b', '#38bdf8', '#34d399', '#f472b6', '#a78bfa'];
+
+/** A new marker near the middle of the bench, offset so repeated adds don't stack exactly. */
+export function createFloorMarker(shape: FloorMarker['shape'], existing: FloorMarker[]): FloorMarker {
+  const n = existing.length;
+  let i = n + 1;
+  while (existing.some((m) => m.id === `marker_${shape}_${i}`)) i++;
+  return {
+    id: `marker_${shape}_${i}`,
+    shape,
+    color: MARKER_COLORS[n % MARKER_COLORS.length],
+    sizeM: shape === 'circle' ? 0.05 : 0.06,
+    position: [0.4 + (n % 4) * 0.06, -0.1 + (Math.floor(n / 4) % 3) * 0.06],
+  };
+}
+
+/** Where a marker is drawn: its own position, else under the prop it follows (null if that is gone). */
+export function floorMarkerPosition(marker: FloorMarker, specs: SceneObjectSpec[]): [number, number] | null {
+  if (marker.position) return marker.position;
+  const s = specs.find((o) => o.id === marker.followId);
+  return s ? [s.initialPosition[0], s.initialPosition[2]] : null;
+}
+
+export const MARKER_STORAGE_KEY = 'axislab_floor_markers_v1';
+
+export function loadFloorMarkers(): FloorMarker[] {
+  if (typeof window === 'undefined' || !window.localStorage) return DEFAULT_FLOOR_MARKERS;
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(MARKER_STORAGE_KEY) ?? 'null');
+    const valid =
+      Array.isArray(parsed) &&
+      parsed.every(
+        (m) =>
+          typeof m?.id === 'string' &&
+          (m.shape === 'circle' || m.shape === 'square') &&
+          typeof m.sizeM === 'number' &&
+          (m.position === null || (Array.isArray(m.position) && m.position.length === 2)),
+      );
+    return valid ? (parsed as FloorMarker[]) : DEFAULT_FLOOR_MARKERS;
+  } catch {
+    return DEFAULT_FLOOR_MARKERS;
+  }
+}
+
+export function saveFloorMarkers(markers: FloorMarker[]): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    window.localStorage.setItem(MARKER_STORAGE_KEY, JSON.stringify(markers));
   } catch {
     // Ignore storage quota errors
   }

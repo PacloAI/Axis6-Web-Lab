@@ -54,6 +54,8 @@ interface ManagedDynamicObject {
 export class RoboticsPhysicsWorld {
   public readonly world: RAPIER.World;
   private objects = new Map<string, ManagedDynamicObject>();
+  /** Trays: kinematic bodies that never move on their own, only when the user drags them. */
+  private containers = new Map<string, { spec: SceneObjectSpec; body: RAPIER.RigidBody }>();
   private leftFingerBody: RAPIER.RigidBody;
   private rightFingerBody: RAPIER.RigidBody;
   private palmBody: RAPIER.RigidBody;
@@ -78,10 +80,11 @@ export class RoboticsPhysicsWorld {
   private draggedId: string | null = null;
   private plateBody: RAPIER.RigidBody | null = null;
   private readonly baseMaterial = new Map<number, { mass: number; friction: number }>();
-  private readonly _kinStartPos = [0, 1, 2, 3, 4].map(() => new THREE.Vector3());
-  private readonly _kinStartQuat = [0, 1, 2, 3, 4].map(() => new THREE.Quaternion());
-  private readonly _kinEndPos = [0, 1, 2, 3, 4].map(() => new THREE.Vector3());
-  private readonly _kinEndQuat = [0, 1, 2, 3, 4].map(() => new THREE.Quaternion());
+  // Room for palm, 2 fingers, plate, a dragged tray and a carried prop
+  private readonly _kinStartPos = [0, 1, 2, 3, 4, 5].map(() => new THREE.Vector3());
+  private readonly _kinStartQuat = [0, 1, 2, 3, 4, 5].map(() => new THREE.Quaternion());
+  private readonly _kinEndPos = [0, 1, 2, 3, 4, 5].map(() => new THREE.Vector3());
+  private readonly _kinEndQuat = [0, 1, 2, 3, 4, 5].map(() => new THREE.Quaternion());
 
   // Grasped-object velocity over the last physics frame, applied on release (throwing / flipping)
   private readonly _trackedLinVel = new THREE.Vector3();
@@ -166,9 +169,11 @@ export class RoboticsPhysicsWorld {
     const wallThick = 0.01;
     const floorThick = 0.008;
 
+    // Kinematic, not fixed, so a mouse drag can move it and push/carry the props it touches
     const body = this.world.createRigidBody(
-      RAPIER.RigidBodyDesc.fixed().setTranslation(cx, 0, cz),
+      RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(cx, 0, cz),
     );
+    this.containers.set(spec.id, { spec, body });
 
     // Bottom plate
     this.world.createCollider(
@@ -624,6 +629,9 @@ export class RoboticsPhysicsWorld {
       : this.draggedId
         ? this.objects.get(this.draggedId)
         : undefined;
+    const draggedTray = this.draggedId ? this.containers.get(this.draggedId) : undefined;
+    if (draggedTray) kin.push(draggedTray.body);
+    // Carried body goes last: its index is used for the throw velocity below
     if (grasped) kin.push(grasped.body);
 
     for (let k = 0; k < kin.length; k++) {
@@ -681,6 +689,17 @@ export class RoboticsPhysicsWorld {
         isGrasped: item.isGrasped,
       });
     }
+    for (const { spec, body } of this.containers.values()) {
+      const t = body.translation();
+      states.push({
+        id: spec.id,
+        name: spec.name,
+        kind: spec.kind,
+        position: [t.x, t.y, t.z],
+        quaternion: [0, 0, 0, 1],
+        isGrasped: false,
+      });
+    }
     return states;
   }
 
@@ -709,6 +728,11 @@ export class RoboticsPhysicsWorld {
    * gripper, so it pushes neighbours realistically). Fails for props held by the gripper.
    */
   public beginDrag(id: string): boolean {
+    if (this.containers.has(id)) {
+      if (this.draggedId) return false;
+      this.draggedId = id;
+      return true;
+    }
     const item = this.objects.get(id);
     if (!item || item.isGrasped || this.draggedId) return false;
     this.draggedId = id;
@@ -720,6 +744,17 @@ export class RoboticsPhysicsWorld {
 
   /** Move the dragged prop so it hovers `liftM` above the bench at bench point (x, z). */
   public dragTo(x: number, z: number, liftM = 0.02): void {
+    const tray = this.draggedId ? this.containers.get(this.draggedId) : undefined;
+    if (tray) {
+      // Slides on the bench (no lift), whole footprint kept on the bench top
+      const [w, , d] = tray.spec.dimensions;
+      tray.body.setNextKinematicTranslation({
+        x: THREE.MathUtils.clamp(x, -0.52 + w / 2, 1.16 - w / 2),
+        y: 0,
+        z: THREE.MathUtils.clamp(z, -0.61 + d / 2, 0.61 - d / 2),
+      });
+      return;
+    }
     const item = this.draggedId ? this.objects.get(this.draggedId) : undefined;
     if (!item) return;
     const r = item.body.rotation();
@@ -735,6 +770,12 @@ export class RoboticsPhysicsWorld {
 
   /** Drop the dragged prop; it keeps the mouse's velocity (throw), clamped like gripper releases. */
   public endDrag(): void {
+    const tray = this.draggedId ? this.containers.get(this.draggedId) : undefined;
+    if (tray) {
+      this.draggedId = null;
+      tray.body.setTranslation(tray.body.nextTranslation(), true);
+      return;
+    }
     const item = this.draggedId ? this.objects.get(this.draggedId) : undefined;
     this.draggedId = null;
     if (!item) return;
@@ -795,6 +836,11 @@ export class RoboticsPhysicsWorld {
       item.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
       item.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
       item.body.wakeUp();
+    }
+    for (const { spec, body } of this.containers.values()) {
+      const [cx, , cz] = spec.initialPosition;
+      body.setTranslation({ x: cx, y: 0, z: cz }, true);
+      body.setNextKinematicTranslation({ x: cx, y: 0, z: cz });
     }
   }
 

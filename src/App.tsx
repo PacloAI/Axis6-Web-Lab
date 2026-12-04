@@ -12,10 +12,14 @@ import { TrainingSandboxModal } from './components/TrainingSandboxModal';
 import { LoginPage } from './components/LoginPage';
 import { InventoryModal } from './components/InventoryModal';
 import {
+  createFloorMarker,
   createSpecFromInventory,
+  DEFAULT_FLOOR_MARKERS,
   duplicateSpec,
   layoutForReach,
+  loadFloorMarkers,
   loadSceneObjects,
+  saveFloorMarkers,
   saveSceneObjects,
   type InventoryItem,
 } from './robotics/labInventory';
@@ -95,6 +99,7 @@ import type {
   QuatTuple,
   RobotModelConfig,
   SceneObjectRuntimeState,
+  FloorMarker,
   SceneObjectSpec,
   Vec3Tuple,
 } from './robotics/types';
@@ -228,6 +233,14 @@ export default function App() {
     saveSceneObjects(sceneObjects);
   }, [sceneObjects]);
   const [inventoryOpen, setInventoryOpen] = useState(false);
+  // Labels painted on the bench (target rings, square zones), persisted like the scene
+  const [floorMarkers, setFloorMarkers] = useState<FloorMarker[]>(loadFloorMarkers);
+  useEffect(() => {
+    saveFloorMarkers(floorMarkers);
+  }, [floorMarkers]);
+  const handleMoveMarker = useCallback((id: string, x: number, z: number) => {
+    setFloorMarkers((prev) => prev.map((m) => (m.id === id ? { ...m, position: [x, z] } : m)));
+  }, []);
   // What the viewer draws: the scene, plus the balance ball while that experiment is active
   // Lab layout for the selected robot: the saved scene (Axis-6R layout) with out-of-reach props
   // moved within reach for the smaller arms. The saved scene itself is not changed.
@@ -1227,6 +1240,12 @@ export default function App() {
       if (e.key !== 'Delete' && e.key !== 'Backspace') return;
       const el = e.target as HTMLElement | null;
       if (el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))) return;
+      if (selectedNodeId?.startsWith('marker_')) {
+        e.preventDefault();
+        setFloorMarkers((prev) => prev.filter((m) => m.id !== selectedNodeId));
+        setSelectedNodeId('TCP');
+        return;
+      }
       const spec = sceneObjectsRef.current.find((o) => o.id === selectedNodeId);
       if (spec && spec.kind !== 'container') {
         e.preventDefault();
@@ -1240,6 +1259,7 @@ export default function App() {
   const handleRestoreDefaultScene = useCallback(() => {
     sceneObjectsRef.current = DEFAULT_SCENE_OBJECTS;
     setSceneObjects(DEFAULT_SCENE_OBJECTS);
+    setFloorMarkers(DEFAULT_FLOOR_MARKERS);
     // Rebuild the world so the defaults are laid out for the current robot's reach
     setWorldVersion((v) => v + 1);
   }, []);
@@ -1375,6 +1395,11 @@ export default function App() {
           onOpenInventory={() => requireAccount('Adding custom props', () => setInventoryOpen(true))}
           onRemoveObject={handleRemoveObject}
           onDuplicateObject={handleDuplicateObject}
+          onAddMarker={(shape) => {
+            const marker = createFloorMarker(shape, floorMarkers);
+            setFloorMarkers((prev) => [...prev, marker]);
+            setSelectedNodeId(marker.id);
+          }}
           robot={robot}
           selectedNodeId={selectedNodeId}
           objectStates={objectStates}
@@ -1398,6 +1423,8 @@ export default function App() {
           <RoboticsViewport
             physicsWorld={physicsRef.current}
             sceneObjects={renderedSceneObjects}
+            markers={floorMarkers}
+            onMoveMarker={handleMoveMarker}
             goalMarker={activeDemo?.goal ?? null}
             robot={robot}
             plateRadiusM={plateRadiusM}

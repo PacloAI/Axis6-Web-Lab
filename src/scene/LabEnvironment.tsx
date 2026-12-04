@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { useFrame, useThree } from '@react-three/fiber';
+import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { RoboticsPhysicsWorld } from '../physics/rapierWorld';
-import { DEFAULT_SCENE_OBJECTS } from '../robotics/robotModel';
-import type { SceneObjectSpec } from '../robotics/types';
+import { floorMarkerPosition } from '../robotics/labInventory';
+import type { FloorMarker, SceneObjectSpec } from '../robotics/types';
 import {
   createContactShadowTexture,
   createWorkbenchTexture,
@@ -61,11 +61,10 @@ export const StudioEnvironmentRig: React.FC = () => {
 
 interface LabWorkbenchProps {
   showGrid: boolean;
-  /** Current scene; the receiving tray is drawn where this layout puts it (it moves per robot). */
-  specs: SceneObjectSpec[];
 }
 
-export const LabWorkbench: React.FC<LabWorkbenchProps> = ({ showGrid, specs }) => {
+/** Static bench, legs and floor. Trays and floor markers are interactive: see InteractivePhysicsObjects. */
+export const LabWorkbench: React.FC<LabWorkbenchProps> = ({ showGrid }) => {
   const { gl } = useThree();
 
   const benchTexture = useMemo(() => {
@@ -78,18 +77,6 @@ export const LabWorkbench: React.FC<LabWorkbenchProps> = ({ showGrid, specs }) =
       benchTexture.dispose();
     };
   }, [benchTexture]);
-
-  const binSpec =
-    specs.find((o) => o.id === 'bin_target') ?? DEFAULT_SCENE_OBJECTS.find((o) => o.id === 'bin_target')!;
-  const [bx, , bz] = binSpec.initialPosition;
-  // Floor pads follow their prop in the current robot's layout
-  const floorMark = (id: string, fallback: [number, number]): [number, number, number] => {
-    const s = specs.find((o) => o.id === id);
-    return s ? [s.initialPosition[0], 0.001, s.initialPosition[2]] : [fallback[0], 0.001, fallback[1]];
-  };
-  const [bw, bh, bd] = binSpec.dimensions;
-  const wallT = 0.01;
-  const floorT = 0.008;
 
   return (
     <group>
@@ -148,76 +135,6 @@ export const LabWorkbench: React.FC<LabWorkbenchProps> = ({ showGrid, specs }) =
         />
       )}
 
-      {/* Pick Origin Pad Visual Marker under cube_red */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={floorMark('cube_red', [0.46, 0.14])}>
-        <ringGeometry args={[0.042, 0.052, 32]} />
-        <meshBasicMaterial
-          color="#f59e0b"
-          transparent
-          opacity={0.45}
-          polygonOffset
-          polygonOffsetFactor={-1}
-        />
-      </mesh>
-
-      {/* Bottle Flip Zone Visual Marker under bottle_flip */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={floorMark('bottle_flip', [0.5, 0.28])}>
-        <ringGeometry args={[0.038, 0.048, 32]} />
-        <meshBasicMaterial
-          color="#38bdf8"
-          transparent
-          opacity={0.45}
-          polygonOffset
-          polygonOffsetFactor={-1}
-        />
-      </mesh>
-
-      {/* Composite 5-Part Open-Top Receiving Tray (bin_target) */}
-      <group position={[bx, 0, bz]}>
-        {/* Floor */}
-        <mesh position={[0, floorT / 2, 0]} receiveShadow castShadow>
-          <boxGeometry args={[bw, floorT, bd]} />
-          <meshStandardMaterial color="#1e293b" roughness={0.62} metalness={0.45} />
-        </mesh>
-        {/* Target Pad inside Tray */}
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, floorT + 0.001, 0]}>
-          <ringGeometry args={[0.036, 0.048, 28]} />
-          <meshBasicMaterial
-            color="#0ea5e9"
-            transparent
-            opacity={0.55}
-            polygonOffset
-            polygonOffsetFactor={-1}
-          />
-        </mesh>
-        {/* +X Wall */}
-        <mesh position={[bw / 2 - wallT / 2, bh / 2, 0]} castShadow receiveShadow>
-          <boxGeometry args={[wallT, bh, bd]} />
-          <meshStandardMaterial color="#334155" roughness={0.5} metalness={0.55} />
-        </mesh>
-        {/* -X Wall */}
-        <mesh position={[-bw / 2 + wallT / 2, bh / 2, 0]} castShadow receiveShadow>
-          <boxGeometry args={[wallT, bh, bd]} />
-          <meshStandardMaterial color="#334155" roughness={0.5} metalness={0.55} />
-        </mesh>
-        {/* +Z Wall */}
-        <mesh position={[0, bh / 2, bd / 2 - wallT / 2]} castShadow receiveShadow>
-          <boxGeometry args={[bw, bh, wallT]} />
-          <meshStandardMaterial color="#334155" roughness={0.5} metalness={0.55} />
-        </mesh>
-        {/* -Z Wall */}
-        <mesh position={[0, bh / 2, -bd / 2 + wallT / 2]} castShadow receiveShadow>
-          <boxGeometry args={[bw, bh, wallT]} />
-          <meshStandardMaterial color="#334155" roughness={0.5} metalness={0.55} />
-        </mesh>
-        {/* Top Rim Accent */}
-        <mesh position={[0, bh + 0.002, bd / 2 - wallT / 2]} material={ROBOT_MATERIALS.servoRingBlue}>
-          <boxGeometry args={[bw + 0.002, 0.004, wallT + 0.002]} />
-        </mesh>
-        <mesh position={[0, bh + 0.002, -bd / 2 + wallT / 2]} material={ROBOT_MATERIALS.servoRingBlue}>
-          <boxGeometry args={[bw + 0.002, 0.004, wallT + 0.002]} />
-        </mesh>
-      </group>
     </group>
   );
 };
@@ -232,7 +149,18 @@ interface InteractivePhysicsObjectsProps {
   onDragChange: (dragging: boolean) => void;
   /** True while an IK gizmo handle is under the pointer or being dragged: the gizmo wins the click. */
   isGizmoHot: () => boolean;
+  /** Labels painted on the bench; dragging one reports its new bench point. */
+  markers: FloorMarker[];
+  onMoveMarker: (id: string, x: number, z: number) => void;
 }
+
+const TRAY_WALL_T = 0.01;
+const TRAY_FLOOR_T = 0.008;
+// Bench top is x -0.53..1.17, z -0.62..0.62
+const clampToBench = (x: number, z: number): [number, number] => [
+  THREE.MathUtils.clamp(x, -0.5, 1.14),
+  THREE.MathUtils.clamp(z, -0.59, 0.59),
+];
 
 export const InteractivePhysicsObjects: React.FC<InteractivePhysicsObjectsProps> = ({
   physicsWorld,
@@ -241,15 +169,20 @@ export const InteractivePhysicsObjects: React.FC<InteractivePhysicsObjectsProps>
   onSelectObject,
   onDragChange,
   isGizmoHot,
+  markers,
+  onMoveMarker,
 }) => {
   const dynamicSpecs = useMemo(() => specs.filter((o) => o.kind !== 'container'), [specs]);
+  const trays = useMemo(() => specs.filter((o) => o.kind === 'container'), [specs]);
 
   // Mouse drag: ray from the cursor onto the bench plane (y = 0) drives the prop's position
   const { camera, gl } = useThree();
   // Default OrbitControls (makeDefault): switched off synchronously on pointer-down, because the
   // viewport's React state update would only land on the next render and the camera would orbit
   const controls = useThree((s) => s.controls) as { enabled: boolean } | null;
-  const draggingRef = useRef(false);
+  // What the pointer is dragging: a physics body (prop or tray) or a floor marker
+  const draggingRef = useRef<null | { kind: 'body' } | { kind: 'marker'; id: string; x: number; z: number }>(null);
+  const markerRefs = useRef<Record<string, THREE.Mesh | null>>({});
   const drag = useMemo(
     () => ({ raycaster: new THREE.Raycaster(), plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit: new THREE.Vector3(), ndc: new THREE.Vector2() }),
     [],
@@ -257,16 +190,26 @@ export const InteractivePhysicsObjects: React.FC<InteractivePhysicsObjectsProps>
   useEffect(() => {
     const el = gl.domElement;
     const move = (e: PointerEvent) => {
-      if (!draggingRef.current || !physicsWorld) return;
+      const d = draggingRef.current;
+      if (!d) return;
       const rect = el.getBoundingClientRect();
       drag.ndc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
       drag.raycaster.setFromCamera(drag.ndc, camera);
-      if (drag.raycaster.ray.intersectPlane(drag.plane, drag.hit)) physicsWorld.dragTo(drag.hit.x, drag.hit.z);
+      if (!drag.raycaster.ray.intersectPlane(drag.plane, drag.hit)) return;
+      if (d.kind === 'body') {
+        physicsWorld?.dragTo(drag.hit.x, drag.hit.z);
+      } else {
+        // Markers have no physics: move the mesh now, commit to state on release
+        [d.x, d.z] = clampToBench(drag.hit.x, drag.hit.z);
+        markerRefs.current[d.id]?.position.set(d.x, 0.0013, d.z);
+      }
     };
     const up = () => {
-      if (!draggingRef.current) return;
-      draggingRef.current = false;
-      physicsWorld?.endDrag();
+      const d = draggingRef.current;
+      if (!d) return;
+      draggingRef.current = null;
+      if (d.kind === 'body') physicsWorld?.endDrag();
+      else onMoveMarker(d.id, d.x, d.z);
       el.style.cursor = 'auto';
       if (controls) controls.enabled = true;
       onDragChange(false);
@@ -277,7 +220,7 @@ export const InteractivePhysicsObjects: React.FC<InteractivePhysicsObjectsProps>
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
     };
-  }, [camera, gl, physicsWorld, drag, onDragChange, controls]);
+  }, [camera, gl, physicsWorld, drag, onDragChange, controls, onMoveMarker]);
 
   const meshRefs = useRef<Record<string, THREE.Group | null>>({});
   const shadowRefs = useRef<Record<string, THREE.Mesh | null>>({});
@@ -308,6 +251,37 @@ export const InteractivePhysicsObjects: React.FC<InteractivePhysicsObjectsProps>
         (sh.material as THREE.MeshBasicMaterial).opacity = Math.max(0.08, 0.45 * heightScale);
       }
     }
+  });
+
+  const startDrag = () => {
+    if (controls) controls.enabled = false;
+    gl.domElement.style.cursor = 'grabbing';
+    onDragChange(true);
+  };
+  /** Click selects; press-and-drag moves it (props are thrown on release, trays slide). */
+  const bodyHandlers = (id: string) => ({
+    onClick: (e: ThreeEvent<MouseEvent>) => {
+      if (isGizmoHot()) return;
+      e.stopPropagation();
+      onSelectObject(id);
+    },
+    onPointerDown: (e: ThreeEvent<PointerEvent>) => {
+      // Gizmo arrows drawn over a prop must move the arm, not grab the prop behind them
+      if (e.button !== 0 || isGizmoHot()) return;
+      e.stopPropagation();
+      onSelectObject(id);
+      if (physicsWorld?.beginDrag(id)) {
+        draggingRef.current = { kind: 'body' };
+        startDrag();
+      }
+    },
+    onPointerOver: (e: ThreeEvent<PointerEvent>) => {
+      e.stopPropagation();
+      if (!draggingRef.current && !isGizmoHot()) gl.domElement.style.cursor = 'grab';
+    },
+    onPointerOut: () => {
+      if (!draggingRef.current) gl.domElement.style.cursor = 'auto';
+    },
   });
 
   const renderCompositeProp = (spec: SceneObjectSpec) => {
@@ -458,30 +432,7 @@ export const InteractivePhysicsObjects: React.FC<InteractivePhysicsObjectsProps>
             }}
             position={spec.initialPosition}
             quaternion={spec.initialQuaternion}
-            onClick={(e) => {
-              if (isGizmoHot()) return;
-              e.stopPropagation();
-              onSelectObject(spec.id);
-            }}
-            onPointerDown={(e) => {
-              // Gizmo arrows drawn over a prop must move the arm, not grab the prop behind them
-              if (e.button !== 0 || isGizmoHot()) return;
-              e.stopPropagation();
-              onSelectObject(spec.id);
-              if (physicsWorld?.beginDrag(spec.id)) {
-                if (controls) controls.enabled = false;
-                draggingRef.current = true;
-                gl.domElement.style.cursor = 'grabbing';
-                onDragChange(true);
-              }
-            }}
-            onPointerOver={(e) => {
-              e.stopPropagation();
-              if (!draggingRef.current && !isGizmoHot()) gl.domElement.style.cursor = 'grab';
-            }}
-            onPointerOut={() => {
-              if (!draggingRef.current) gl.domElement.style.cursor = 'auto';
-            }}
+            {...bodyHandlers(spec.id)}
           >
             {renderCompositeProp(spec)}
           </group>
@@ -504,6 +455,110 @@ export const InteractivePhysicsObjects: React.FC<InteractivePhysicsObjectsProps>
           </mesh>
         </React.Fragment>
       ))}
+
+      {/* Receiving trays: kinematic bodies, drag to slide them along the bench */}
+      {trays.map((spec) => {
+        const [w, h, d] = spec.dimensions;
+        const wallGlow = selectedObjectId === spec.id ? '#f59e0b' : '#000000';
+        const wallGlowI = selectedObjectId === spec.id ? 0.25 : 0;
+        return (
+          <group
+            key={spec.id}
+            ref={(el) => {
+              meshRefs.current[spec.id] = el;
+            }}
+            position={[spec.initialPosition[0], 0, spec.initialPosition[2]]}
+            {...bodyHandlers(spec.id)}
+          >
+            {/* Floor */}
+            <mesh position={[0, TRAY_FLOOR_T / 2, 0]} receiveShadow castShadow>
+              <boxGeometry args={[w, TRAY_FLOOR_T, d]} />
+              <meshStandardMaterial color="#1e293b" roughness={0.62} metalness={0.45} />
+            </mesh>
+            {/* Target Pad inside Tray */}
+            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, TRAY_FLOOR_T + 0.001, 0]}>
+              <ringGeometry args={[0.036, 0.048, 28]} />
+              <meshBasicMaterial color="#0ea5e9" transparent opacity={0.55} polygonOffset polygonOffsetFactor={-1} />
+            </mesh>
+            {/* +X Wall */}
+            <mesh position={[w / 2 - TRAY_WALL_T / 2, h / 2, 0]} castShadow receiveShadow>
+              <boxGeometry args={[TRAY_WALL_T, h, d]} />
+              <meshStandardMaterial color="#334155" roughness={0.5} metalness={0.55} emissive={wallGlow} emissiveIntensity={wallGlowI} />
+            </mesh>
+            {/* -X Wall */}
+            <mesh position={[-w / 2 + TRAY_WALL_T / 2, h / 2, 0]} castShadow receiveShadow>
+              <boxGeometry args={[TRAY_WALL_T, h, d]} />
+              <meshStandardMaterial color="#334155" roughness={0.5} metalness={0.55} emissive={wallGlow} emissiveIntensity={wallGlowI} />
+            </mesh>
+            {/* +Z Wall */}
+            <mesh position={[0, h / 2, d / 2 - TRAY_WALL_T / 2]} castShadow receiveShadow>
+              <boxGeometry args={[w, h, TRAY_WALL_T]} />
+              <meshStandardMaterial color="#334155" roughness={0.5} metalness={0.55} emissive={wallGlow} emissiveIntensity={wallGlowI} />
+            </mesh>
+            {/* -Z Wall */}
+            <mesh position={[0, h / 2, -d / 2 + TRAY_WALL_T / 2]} castShadow receiveShadow>
+              <boxGeometry args={[w, h, TRAY_WALL_T]} />
+              <meshStandardMaterial color="#334155" roughness={0.5} metalness={0.55} emissive={wallGlow} emissiveIntensity={wallGlowI} />
+            </mesh>
+            {/* Top Rim Accent */}
+            <mesh position={[0, h + 0.002, d / 2 - TRAY_WALL_T / 2]} material={ROBOT_MATERIALS.servoRingBlue}>
+              <boxGeometry args={[w + 0.002, 0.004, TRAY_WALL_T + 0.002]} />
+            </mesh>
+            <mesh position={[0, h + 0.002, -d / 2 + TRAY_WALL_T / 2]} material={ROBOT_MATERIALS.servoRingBlue}>
+              <boxGeometry args={[w + 0.002, 0.004, TRAY_WALL_T + 0.002]} />
+            </mesh>
+          </group>
+        );
+      })}
+
+      {/* Floor markers: target rings and square zones, drag to place */}
+      {markers.map((m) => {
+        const at = floorMarkerPosition(m, specs);
+        if (!at) return null;
+        const selected = selectedObjectId === m.id;
+        // A 4-segment ring rotated 45 degrees is a square frame; its outer radius is the half-diagonal
+        const outer = m.shape === 'circle' ? m.sizeM : m.sizeM * Math.SQRT2;
+        const band = m.shape === 'circle' ? 0.01 : 0.012 * Math.SQRT2;
+        return (
+          <mesh
+            key={m.id}
+            ref={(el) => {
+              markerRefs.current[m.id] = el;
+            }}
+            rotation={[-Math.PI / 2, 0, m.shape === 'square' ? Math.PI / 4 : 0]}
+            position={[at[0], 0.0013, at[1]]}
+            onClick={(e) => {
+              if (isGizmoHot()) return;
+              e.stopPropagation();
+              onSelectObject(m.id);
+            }}
+            onPointerDown={(e) => {
+              if (e.button !== 0 || isGizmoHot()) return;
+              e.stopPropagation();
+              onSelectObject(m.id);
+              draggingRef.current = { kind: 'marker', id: m.id, x: at[0], z: at[1] };
+              startDrag();
+            }}
+            onPointerOver={(e) => {
+              e.stopPropagation();
+              if (!draggingRef.current && !isGizmoHot()) gl.domElement.style.cursor = 'grab';
+            }}
+            onPointerOut={() => {
+              if (!draggingRef.current) gl.domElement.style.cursor = 'auto';
+            }}
+          >
+            <ringGeometry args={[outer - band, outer, m.shape === 'circle' ? 40 : 4]} />
+            <meshBasicMaterial
+              color={selected ? '#fde68a' : m.color}
+              transparent
+              opacity={selected ? 0.9 : 0.5}
+              polygonOffset
+              polygonOffsetFactor={-1}
+              depthWrite={false}
+            />
+          </mesh>
+        );
+      })}
     </group>
   );
 };

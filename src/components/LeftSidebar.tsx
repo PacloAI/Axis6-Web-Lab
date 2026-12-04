@@ -33,6 +33,8 @@ interface LeftSidebarProps {
   onOpenInventory: () => void;
   onRemoveObject: (id: string) => void;
   onDuplicateObject: (id: string) => void;
+  /** Paint a new label on the bench: a target ring or a square zone. */
+  onAddMarker: (shape: 'circle' | 'square') => void;
   robot: RobotModelConfig;
 }
 
@@ -41,6 +43,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   onOpenInventory,
   onRemoveObject,
   onDuplicateObject,
+  onAddMarker,
   robot,
   selectedNodeId,
   objectStates,
@@ -172,6 +175,24 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           >
             <Plus className="h-3 w-3" /> Add item from inventory
           </button>
+          <div className="ml-3.5 mt-1 flex w-[calc(100%-0.875rem)] gap-1">
+            {(['circle', 'square'] as const).map((shape) => (
+              <button
+                key={shape}
+                type="button"
+                onClick={() => onAddMarker(shape)}
+                title="Drag it on the bench to place it; Delete removes the selected label"
+                className="flex flex-1 items-center gap-1.5 rounded border border-dashed border-white/15 px-2 py-0.5 text-left text-xs text-slate-300 hover:bg-white/5 cursor-pointer"
+              >
+                {shape === 'circle' ? (
+                  <span className="inline-block h-2.5 w-2.5 rounded-full border border-current" />
+                ) : (
+                  <span className="inline-block h-2.5 w-2.5 border border-current" />
+                )}
+                {shape === 'circle' ? 'Circle label' : 'Square label'}
+              </button>
+            ))}
+          </div>
 
           {objectsExpanded && (
             <div className="ml-3.5 space-y-0 border-l border-white/10 pl-2">

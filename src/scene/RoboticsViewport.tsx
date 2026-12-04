@@ -12,6 +12,7 @@ import type {
   QuatTuple,
   RobotModelConfig,
   SceneObjectSpec,
+  FloorMarker,
   Vec3Tuple,
 } from '../robotics/types';
 import { LabWorkbench, InteractivePhysicsObjects, StudioEnvironmentRig } from './LabEnvironment';
@@ -318,6 +319,8 @@ export interface RoboticsViewportProps {
   onSelectEndEffector: () => void;
   onSelectNode: (nodeId: string) => void;
   sceneObjects: SceneObjectSpec[];
+  markers: FloorMarker[];
+  onMoveMarker: (id: string, x: number, z: number) => void;
   /** Training goal to draw (e.g. reach target during a policy preview). */
   goalMarker: Vec3Tuple | null;
   robot: RobotModelConfig;
@@ -373,6 +376,8 @@ const PlateToolMesh: React.FC<{ physicsWorld: RoboticsPhysicsWorld | null; radiu
 
 export const RoboticsViewport: React.FC<RoboticsViewportProps> = ({
   sceneObjects,
+  markers,
+  onMoveMarker,
   goalMarker,
   robot,
   plateRadiusM,
@@ -467,7 +472,7 @@ export const RoboticsViewport: React.FC<RoboticsViewportProps> = ({
           orbitRef={orbitRef}
         />
 
-        <LabWorkbench showGrid={showGrid} specs={sceneObjects} />
+        <LabWorkbench showGrid={showGrid} />
 
         {plateRadiusM !== null && (
           <PlateToolMesh physicsWorld={physicsWorld} radiusM={plateRadiusM} mountLengthM={robot.tcpOffsetFromJ6[1]} />
@@ -493,6 +498,8 @@ export const RoboticsViewport: React.FC<RoboticsViewportProps> = ({
           onSelectObject={onSelectNode}
           onDragChange={setObjectDragging}
           isGizmoHot={() => gizmoHotRef.current()}
+          markers={markers}
+          onMoveMarker={onMoveMarker}
         />
 
         {goalMarker && (

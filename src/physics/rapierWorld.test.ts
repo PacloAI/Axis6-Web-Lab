@@ -124,3 +124,28 @@ test('seeded Bottle Flip demo tosses the bottle and it lands upright', async () 
   assert.ok(isBottleUprightOnBench(b.position, b.quaternion, b.linearSpeed), `landed at ${b.position} tilt`);
   w.dispose();
 });
+
+test('the receiving tray can be dragged across the bench and reset', async () => {
+  await ensureRapierInitialized();
+  const w = new RoboticsPhysicsWorld();
+  const tray = () => w.getObjectStates().find((o) => o.id === 'bin_target')!.position;
+  const [x0, , z0] = tray();
+  assert.ok(w.beginDrag('bin_target'));
+  w.dragTo(x0 + 0.1, z0 + 0.05);
+  w.step(1 / 60);
+  w.endDrag();
+  const [x1, y1, z1] = tray();
+  assert.ok(Math.abs(x1 - (x0 + 0.1)) < 1e-6 && Math.abs(z1 - (z0 + 0.05)) < 1e-6, `tray at ${x1}, ${z1}`);
+  assert.equal(y1, 0);
+  // Stays put after release, and a far drag keeps the whole tray on the bench
+  w.step(0.5);
+  assert.ok(Math.abs(tray()[0] - x1) < 1e-9);
+  w.beginDrag('bin_target');
+  w.dragTo(5, 5);
+  w.step(1 / 60);
+  w.endDrag();
+  assert.ok(tray()[0] <= 1.16 - 0.11 + 1e-9 && tray()[2] <= 0.61 - 0.11 + 1e-9);
+  w.resetObjects();
+  assert.ok(Math.abs(tray()[0] - x0) < 1e-9 && Math.abs(tray()[2] - z0) < 1e-9);
+  w.dispose();
+});

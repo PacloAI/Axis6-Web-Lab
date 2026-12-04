@@ -98,6 +98,18 @@ export interface SceneObjectSpec {
   initialQuaternion: QuatTuple;
 }
 
+/** Visual label painted on the bench (no physics): a target ring or a square zone. */
+export interface FloorMarker {
+  id: string;
+  shape: 'circle' | 'square';
+  color: string;
+  /** Outer radius (circle) or half side (square), meters. */
+  sizeM: number;
+  /** Bench point [x, z]; null = sit under the prop `followId` until the user moves it. */
+  position: [number, number] | null;
+  followId?: string;
+}
+
 export interface SceneObjectRuntimeState {
   id: string;
   name: string;
