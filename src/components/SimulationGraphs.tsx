@@ -75,7 +75,7 @@ export const SimulationGraphs: React.FC<SimulationGraphsProps> = ({
   }, [samples]);
 
   const jointSeries = useMemo(() => {
-    const colors = ['#f59e0b', '#38bdf8', '#22c55e', '#a78bfa'];
+    const colors = ['#4a90ff', '#2dd4bf', '#22c55e', '#a78bfa'];
     const indices = [0, 1, 2, 4]; // J1, J2, J3, J5 primary joints
     return indices.map((jIdx, i) => ({
       label: `J${jIdx + 1}`,
@@ -101,11 +101,11 @@ export const SimulationGraphs: React.FC<SimulationGraphsProps> = ({
   return (
     <div
       aria-label="Simulation Telemetry Graphs"
-      className="flex w-[400px] xl:w-[440px] shrink-0 flex-col border-l border-white/10 bg-[#12161d]"
+      className="flex w-[400px] xl:w-[440px] shrink-0 flex-col border-l border-white/10 bg-[#161616]"
     >
       {/* Header & Channel Switcher */}
       <div className="flex items-center justify-between border-b border-white/10 px-3 py-1.5">
-        <div className="flex items-center gap-1 rounded bg-[#0d1015] p-0.5 border border-white/10">
+        <div className="flex items-center gap-1 rounded bg-[#121212] p-0.5 border border-white/10">
           {(
             [
               { id: 'power', label: 'Power (W)' },
@@ -136,7 +136,7 @@ export const SimulationGraphs: React.FC<SimulationGraphsProps> = ({
             </strong>
           </span>
           <span
-            className={bottleUpright ? 'text-emerald-400' : 'text-amber-400'}
+            className={bottleUpright ? 'text-emerald-400' : 'text-orange-400'}
           >
             {bottleUpright ? 'Upright' : 'Tilted'}
           </span>
@@ -144,7 +144,7 @@ export const SimulationGraphs: React.FC<SimulationGraphsProps> = ({
       </div>
 
       {/* Live Numeric Readout Strip */}
-      <div className="flex items-center justify-between border-b border-white/5 bg-[#0f1319] px-3 py-1 font-mono-tabular text-[11px]">
+      <div className="flex items-center justify-between border-b border-white/5 bg-[#141414] px-3 py-1 font-mono-tabular text-[11px]">
         {channel === 'power' && (
           <>
             <span className="text-amber-300">
@@ -187,7 +187,7 @@ export const SimulationGraphs: React.FC<SimulationGraphsProps> = ({
       <div className="flex-1 px-2 py-1.5 min-h-0">
         <svg
           viewBox={`0 0 ${CHART_W} ${CHART_H}`}
-          className="h-full w-full rounded border border-white/5 bg-[#0b0e13]"
+          className="h-full w-full rounded border border-white/5 bg-[#0f0f0f]"
           preserveAspectRatio="none"
         >
           {/* Horizontal grid guidelines */}
@@ -230,13 +230,13 @@ export const SimulationGraphs: React.FC<SimulationGraphsProps> = ({
               {powerSeries.area && (
                 <polygon
                   points={powerSeries.area}
-                  fill="rgba(245, 158, 11, 0.16)"
+                  fill="rgba(74, 144, 255, 0.16)"
                 />
               )}
               {powerSeries.line && (
                 <polyline
                   fill="none"
-                  stroke="#f59e0b"
+                  stroke="#4a90ff"
                   strokeWidth="1.8"
                   points={powerSeries.line}
                 />
@@ -309,7 +309,7 @@ export const SimulationGraphs: React.FC<SimulationGraphsProps> = ({
               {motionSeries.tiltLine && (
                 <polyline
                   fill="none"
-                  stroke="#f59e0b"
+                  stroke="#4a90ff"
                   strokeWidth="1.5"
                   strokeDasharray="4 2"
                   points={motionSeries.tiltLine}

@@ -1,14 +1,20 @@
 import * as THREE from 'three';
 import {
+  clampJointAnglesDeg,
   computeForwardKinematics,
   quaternionToEulerDeg,
   solveInverseKinematics,
 } from './kinematics';
+import { labLayoutFor } from './labInventory';
 import {
   AXIS6_ROBOT_CONFIG,
   DEFAULT_SCENE_OBJECTS,
   GRIPPER_DEFAULT_WIDTH_MM,
   HOME_JOINT_ANGLES_DEG,
+  homeAnglesOf,
+  KOCH_V11_ROBOT_CONFIG,
+  ROBOT_MODELS,
+  SO101_ROBOT_CONFIG,
 } from './robotModel';
 import type {
   ActionType,
@@ -17,6 +23,7 @@ import type {
   Demonstration,
   JointTuple,
   QuatTuple,
+  RobotModelConfig,
   Vec3Tuple,
 } from './types';
 
@@ -30,8 +37,10 @@ export function createDemoFrame(params: {
   graspedObjectId: string | null;
   objects: DemoObjectSnapshot[];
   action: ActionType;
+  /** Robot the frame was recorded on: its FK gives the stored TCP pose (default: Axis-6R). */
+  robot?: RobotModelConfig;
 }): DemoFrame {
-  const fk = computeForwardKinematics(params.jointAnglesDeg, AXIS6_ROBOT_CONFIG);
+  const fk = computeForwardKinematics(params.jointAnglesDeg, params.robot ?? AXIS6_ROBOT_CONFIG);
   const eulerDeg = quaternionToEulerDeg(fk.tcpQuaternion);
   return {
     id: `frame_${Math.round(params.timestampMs)}_${Math.random().toString(36).slice(2, 7)}`,
@@ -162,13 +171,104 @@ export function serializeDemoToJSON(demo: Demonstration): string {
   return JSON.stringify(
     {
       schema: 'axislab.demonstration.v1',
-      robotModel: AXIS6_ROBOT_CONFIG.id,
+      robotModel: demo.robotId ?? AXIS6_ROBOT_CONFIG.id,
       exportedAt: new Date().toISOString(),
       demonstration: demo,
     },
     null,
     2,
   );
+}
+
+const ACTION_TYPES: ActionType[] = [
+  'Move Joint', 'Move Linear', 'Open Gripper', 'Close Gripper', 'Pick Object', 'Move Object',
+  'Place Object', 'Home', 'Bottle Flip', 'Idle',
+];
+/** Limits for imported files (they come from users: keep the browser and storage safe). */
+export const IMPORT_MAX_DEMOS = 50;
+export const IMPORT_MAX_FRAMES = 20_000;
+
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isVec = (v: unknown, n: number): v is number[] => Array.isArray(v) && v.length === n && v.every(isNum);
+
+/**
+ * Parse demonstrations from an imported JSON file: an AxisLab export ({ schema:
+ * 'axislab.demonstration.v1', demonstration }), a bare demonstration, or an array of either.
+ * Every frame is rebuilt from its joint angles with the recording robot's FK (stored TCP fields are
+ * not trusted), joints are clamped to the robot's limits, malformed object poses are dropped, and
+ * each demo gets a fresh id. Returns the valid demos plus a reason for every skipped one.
+ */
+export function parseDemonstrationImport(text: string): { demos: Demonstration[]; skipped: string[] } {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return { demos: [], skipped: ['not a JSON file'] };
+  }
+  const entries = (Array.isArray(raw) ? raw : [raw]).slice(0, IMPORT_MAX_DEMOS);
+  const demos: Demonstration[] = [];
+  const skipped: string[] = [];
+  const stamp = Date.now();
+  entries.forEach((entry, idx) => {
+    const e = entry as Record<string, unknown> | null;
+    const d = (e && typeof e === 'object' && 'demonstration' in e ? e.demonstration : e) as Record<string, unknown> | null;
+    const label = d && typeof d.name === 'string' ? `"${d.name.slice(0, 40)}"` : `entry ${idx + 1}`;
+    if (!d || typeof d !== 'object' || !Array.isArray(d.frames)) {
+      skipped.push(`${label}: no frames`);
+      return;
+    }
+    const robotId = typeof d.robotId === 'string' ? d.robotId : (typeof e?.robotModel === 'string' ? e.robotModel : AXIS6_ROBOT_CONFIG.id);
+    const robot = ROBOT_MODELS.find((r) => r.id === robotId);
+    if (!robot) {
+      skipped.push(`${label}: unknown robot "${robotId.slice(0, 40)}"`);
+      return;
+    }
+    const rawFrames = (d.frames as unknown[]).slice(0, IMPORT_MAX_FRAMES);
+    const frames: DemoFrame[] = [];
+    for (const rf of rawFrames) {
+      const f = rf as Record<string, unknown> | null;
+      if (!f || !isNum(f.timestampMs) || !isVec(f.jointAnglesDeg, 6)) continue;
+      const objects = Array.isArray(f.objects)
+        ? (f.objects as Array<Record<string, unknown>>)
+            .filter((o) => o && typeof o.id === 'string' && o.id.length <= 64 && isVec(o.position, 3) && isVec(o.quaternion, 4))
+            .map((o) => ({ id: o.id as string, position: o.position as Vec3Tuple, quaternion: o.quaternion as QuatTuple }))
+        : [];
+      const grasped = typeof f.graspedObjectId === 'string' && f.graspedObjectId.length <= 64 ? f.graspedObjectId : null;
+      frames.push(
+        createDemoFrame({
+          timestampMs: Math.max(0, f.timestampMs),
+          jointAnglesDeg: clampJointAnglesDeg(f.jointAnglesDeg as JointTuple, robot),
+          gripperWidthMm: isNum(f.gripperWidthMm) ? Math.min(80, Math.max(0, f.gripperWidthMm)) : GRIPPER_DEFAULT_WIDTH_MM,
+          isGrasping: f.isGrasping === true && grasped !== null,
+          graspedObjectId: f.isGrasping === true ? grasped : null,
+          objects,
+          action: ACTION_TYPES.includes(f.action as ActionType) ? (f.action as ActionType) : 'Move Joint',
+          robot,
+        }),
+      );
+    }
+    if (frames.length < 2) {
+      skipped.push(`${label}: fewer than 2 valid frames`);
+      return;
+    }
+    const now = new Date().toISOString();
+    const demo = updateDemoTiming({
+      id: `demo_import_${stamp}_${idx}`,
+      name: (typeof d.name === 'string' && d.name.trim() ? d.name.trim() : 'Imported demonstration').slice(0, 80),
+      taskType: typeof d.taskType === 'string' ? d.taskType.slice(0, 40) : 'Imported',
+      createdAt: now,
+      updatedAt: now,
+      durationMs: 0,
+      frames,
+      robotId: robot.id,
+      experiment: d.experiment === 'balance' ? 'balance' : 'workbench',
+      ...(d.replayObjects === true ? { replayObjects: true } : {}),
+      ...(isVec(d.goal, 3) ? { goal: d.goal as Vec3Tuple } : {}),
+    });
+    demos.push(demo);
+  });
+  if (Array.isArray(raw) && raw.length > IMPORT_MAX_DEMOS) skipped.push(`only the first ${IMPORT_MAX_DEMOS} demos were read`);
+  return { demos, skipped };
 }
 
 function escapeCsvCell(value: string | number | boolean | null): string {
@@ -512,21 +612,157 @@ export function buildSampleBottleFlipDemo(): Demonstration {
 }
 
 /** Shortest segment time (ms, >= 60) in which no joint exceeds `speedFraction` of its rated speed. */
-export function segmentMsWithinSpeedLimits(from: JointTuple, to: JointTuple, speedFraction: number): number {
+export function segmentMsWithinSpeedLimits(
+  from: JointTuple,
+  to: JointTuple,
+  speedFraction: number,
+  robot: RobotModelConfig = AXIS6_ROBOT_CONFIG,
+): number {
   return Math.max(
     60,
     ...from.map(
-      (q, i) =>
-        (Math.abs(to[i] - q) / (AXIS6_ROBOT_CONFIG.joints[i].maxSpeedDegPerSec * speedFraction)) * 1000,
+      (q, i) => (Math.abs(to[i] - q) / (robot.joints[i].maxSpeedDegPerSec * speedFraction)) * 1000,
     ),
   );
 }
 
+/**
+ * Pick & place for the hobby arms (SO-101, Koch v1.1): carries the red and the blue cube into the
+ * receiving tray. Every pose comes from the engine itself: the same reach-based lab layout the
+ * simulator uses for that robot, DLS IK with the gripper pointing down, and segment times from the
+ * robot's rated joint speeds. Playback re-simulates the grasps in Rapier like any recording.
+ */
+export function buildServoArmPickPlaceDemo(robot: RobotModelConfig): Demonstration {
+  const layout = labLayoutFor(DEFAULT_SCENE_OBJECTS, robot);
+  const posOf = (id: string) => layout.find((o) => o.id === id)!.initialPosition;
+  const home = homeAnglesOf(robot);
+  const downQuat = computeForwardKinematics(home, robot).tcpQuaternion;
+  // 5-DOF arms can't keep the gripper exactly vertical far out or high up: relax the orientation
+  // weight step by step and take the first solution that hits the point (a slight tilt is fine).
+  // Each point is solved from the home pose turned toward it (base yaw = target azimuth): seeding
+  // from the previous pose can land in a folded local minimum with the elbow on its limit.
+  const ik = (pos: Vec3Tuple) => {
+    const seed = [...home] as JointTuple;
+    seed[0] = (-Math.atan2(pos[2], pos[0]) * 180) / Math.PI;
+    let best = { angles: seed, errM: Infinity, tiltDeg: 0 };
+    for (const orientationWeight of [0.42, 0.2, 0.1, 0.05, 0.02]) {
+      const r = solveInverseKinematics(pos, downQuat, seed, robot, { maxIterations: 160, orientationWeight });
+      const fk = computeForwardKinematics(r.anglesDeg, robot);
+      const p = fk.tcpPosition;
+      const errM = Math.hypot(p[0] - pos[0], p[1] - pos[1], p[2] - pos[2]);
+      const dot = Math.abs(fk.tcpQuaternion.reduce((acc, v, i) => acc + v * downQuat[i], 0));
+      const cand = { angles: r.anglesDeg, errM, tiltDeg: (2 * Math.acos(Math.min(1, dot)) * 180) / Math.PI };
+      if (errM < best.errM) best = cand;
+      if (errM < 0.003) break;
+    }
+    return best;
+  };
+
+  // Carry height: the cube (hanging at the TCP) clears the 5.5 cm tray wall; low enough to reach
+  const carryY = 0.12;
+  const placeY = 0.095;
+  // Drop spots inside the tray that are reachable at carry and drop height, most upright first
+  const tray = posOf('bin_target');
+  const spots: Array<{ p: Vec3Tuple; tilt: number }> = [];
+  for (const dx of [-0.06, 0, 0.06]) {
+    for (const dz of [-0.06, 0, 0.06]) {
+      const p: Vec3Tuple = [tray[0] + dx, placeY, tray[2] + dz];
+      const hi = ik([p[0], carryY, p[2]]);
+      const lo = ik(p);
+      if (hi.errM < 0.004 && lo.errM < 0.004) spots.push({ p, tilt: lo.tiltDeg });
+    }
+  }
+  spots.sort((a, b) => a.tilt - b.tilt);
+  const dropA = spots[0]?.p ?? ([tray[0], placeY, tray[2]] as Vec3Tuple);
+  const dropB =
+    spots.find(({ p }) => Math.hypot(p[0] - dropA[0], p[2] - dropA[2]) >= 0.06)?.p ?? dropA;
+
+  const OPEN = 74;
+  const CLOSED = 46;
+  type Step = { pos: Vec3Tuple | null; gripper: number; graspedId: string | null; action: ActionType; dwellMs?: number };
+  const steps: Step[] = [{ pos: null, gripper: GRIPPER_DEFAULT_WIDTH_MM, graspedId: null, action: 'Home' }];
+  for (const [id, drop] of [['cube_red', dropA], ['cube_blue', dropB]] as const) {
+    const c = posOf(id);
+    const grabY = c[1] + 0.006;
+    steps.push(
+      { pos: [c[0], carryY, c[2]], gripper: OPEN, graspedId: null, action: 'Move Linear' },
+      { pos: [c[0], grabY, c[2]], gripper: OPEN, graspedId: null, action: 'Pick Object' },
+      { pos: [c[0], grabY, c[2]], gripper: CLOSED, graspedId: id, action: 'Close Gripper', dwellMs: 600 },
+      { pos: [c[0], carryY, c[2]], gripper: CLOSED, graspedId: id, action: 'Move Object' },
+      { pos: [drop[0], carryY, drop[2]], gripper: CLOSED, graspedId: id, action: 'Move Object' },
+      { pos: drop, gripper: CLOSED, graspedId: id, action: 'Place Object' },
+      { pos: drop, gripper: OPEN, graspedId: null, action: 'Open Gripper', dwellMs: 600 },
+      { pos: [drop[0], carryY, drop[2]], gripper: OPEN, graspedId: null, action: 'Move Linear' },
+    );
+  }
+  steps.push({ pos: null, gripper: GRIPPER_DEFAULT_WIDTH_MM, graspedId: null, action: 'Home' });
+
+  const baseObjects: DemoObjectSnapshot[] = layout.map((o) => ({
+    id: o.id,
+    position: [...o.initialPosition] as Vec3Tuple,
+    quaternion: [...o.initialQuaternion] as QuatTuple,
+  }));
+  const placed = new Map<string, Vec3Tuple>();
+  const frames: DemoFrame[] = [];
+  let prev: JointTuple = home;
+  let t = 0;
+  for (const step of steps) {
+    const angles = step.pos ? ik(step.pos).angles : home;
+    // Slow approach near the cube / tray, quicker in free space
+    const slow = step.action === 'Pick Object' || step.action === 'Place Object';
+    t += step.dwellMs ?? Math.round(segmentMsWithinSpeedLimits(prev, angles, slow ? 0.12 : 0.25, robot) + 150);
+    if (frames.length === 0) t = 0;
+    prev = angles;
+    const tcp = computeForwardKinematics(angles, robot);
+    if (step.action === 'Open Gripper' && step.pos) {
+      const last = frames[frames.length - 1];
+      if (last?.graspedObjectId) placed.set(last.graspedObjectId, [step.pos[0], 0.035, step.pos[2]]);
+    }
+    frames.push(
+      createDemoFrame({
+        timestampMs: t,
+        jointAnglesDeg: angles,
+        gripperWidthMm: step.gripper,
+        isGrasping: step.graspedId !== null,
+        graspedObjectId: step.graspedId,
+        objects: baseObjects.map((o) =>
+          o.id === step.graspedId
+            ? { ...o, position: [...tcp.tcpPosition] as Vec3Tuple, quaternion: [...tcp.tcpQuaternion] as QuatTuple }
+            : placed.has(o.id)
+              ? { ...o, position: placed.get(o.id)!, quaternion: [0, 0, 0, 1] as QuatTuple }
+              : o,
+        ),
+        action: step.action,
+        robot,
+      }),
+    );
+  }
+
+  const short = robot.id === SO101_ROBOT_CONFIG.id ? 'SO-101' : robot.id === KOCH_V11_ROBOT_CONFIG.id ? 'Koch v1.1' : robot.name;
+  return {
+    id: `demo_sample_pick_place_${robot.id}`,
+    name: `${short}: Cubes to Tray`,
+    taskType: 'Pick Object',
+    createdAt: '2026-12-10T12:00:00.000Z',
+    updatedAt: '2026-12-10T12:00:00.000Z',
+    durationMs: t,
+    frames,
+    robotId: robot.id,
+    experiment: 'workbench',
+  };
+}
+
+/** Seeded demos for the hobby arms (added once to existing libraries too). */
+export function buildServoArmSampleDemos(): Demonstration[] {
+  return [buildServoArmPickPlaceDemo(SO101_ROBOT_CONFIG), buildServoArmPickPlaceDemo(KOCH_V11_ROBOT_CONFIG)];
+}
+
 const SEEDED_BOTTLE_KEY = 'axislab_seeded_bottle_v1';
+const SEEDED_SERVO_KEY = 'axislab_seeded_servo_demos_v2';
 const BOTTLE_FLIP_SEED_VERSION = '2026-11-20T00:00:00.000Z';
 
 export function loadDemonstrationsFromStorage(): Demonstration[] {
-  const defaults = () => [buildSampleBottleFlipDemo(), buildSamplePickAndPlaceDemo()];
+  const defaults = () => [buildSampleBottleFlipDemo(), buildSamplePickAndPlaceDemo(), ...buildServoArmSampleDemos()];
   if (typeof window === 'undefined' || !window.localStorage) {
     return defaults();
   }
@@ -536,6 +772,7 @@ export function loadDemonstrationsFromStorage(): Demonstration[] {
       const initial = defaults();
       window.localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(initial));
       window.localStorage.setItem(SEEDED_BOTTLE_KEY, '1');
+      window.localStorage.setItem(SEEDED_SERVO_KEY, '1');
       return initial;
     }
     const parsed = JSON.parse(raw);
@@ -543,6 +780,7 @@ export function loadDemonstrationsFromStorage(): Demonstration[] {
       const initial = defaults();
       window.localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(initial));
       window.localStorage.setItem(SEEDED_BOTTLE_KEY, '1');
+      window.localStorage.setItem(SEEDED_SERVO_KEY, '1');
       return initial;
     }
     const demos = parsed as Demonstration[];
@@ -554,6 +792,17 @@ export function loadDemonstrationsFromStorage(): Demonstration[] {
     if (stale >= 0) {
       demos[stale] = buildSampleBottleFlipDemo();
       window.localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(demos));
+    }
+    // Existing libraries get the SO-101 / Koch demos once per seed version (deleted ones stay deleted)
+    if (!window.localStorage.getItem(SEEDED_SERVO_KEY)) {
+      for (const d of buildServoArmSampleDemos()) {
+        const i = demos.findIndex((x) => x.id === d.id);
+        // Refresh unedited earlier copies (same seed stamp); edited ones are left alone
+        if (i < 0) demos.push(d);
+        else if (demos[i].updatedAt === d.updatedAt) demos[i] = d;
+      }
+      window.localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(demos));
+      window.localStorage.setItem(SEEDED_SERVO_KEY, '1');
     }
     if (
       !window.localStorage.getItem(SEEDED_BOTTLE_KEY) &&

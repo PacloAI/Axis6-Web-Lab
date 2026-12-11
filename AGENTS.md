@@ -88,7 +88,7 @@ src/
 
 ## 5. UI, Product & Documentation Conventions
 
-- **Styling**: Use Tailwind CSS v4 utility classes (`src/index.css`). Keep telemetry/joint numerical displays in monospace with `tabular-nums` alignment (`IBM Plex Mono`).
+- **Styling**: Use Tailwind CSS v4 utility classes (`src/index.css`). Keep telemetry/joint numerical displays in `.font-mono-tabular` (Roboto bold with `tabular-nums` alignment).
 - **Public Registration**: Keep registration/auth public-facing requiring only `email` and `displayName` (do not re-introduce role/job-title gating fields).
 - **Documentation (`README.md`)**: `README.md` intentionally omits backend/Supabase setup details and focuses on robotics architecture, kinematics, physics, and local browser persistence; do not re-add Supabase references to `README.md` unless explicitly requested.
 

@@ -1,6 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, Eye, Play, Square, X } from 'lucide-react';
-import { DEFAULT_ARS_CONFIG, rolloutToDemonstration, type ArsConfig, type ArsProgress } from '../sim/ars';
+import { CheckCircle2, Cpu, Download, Eye, Play, Square, Upload, X } from 'lucide-react';
+import {
+  DEFAULT_ARS_CONFIG,
+  parseLinearPolicy,
+  rolloutToDemonstration,
+  type ArsConfig,
+  type ArsProgress,
+  type LinearPolicy,
+} from '../sim/ars';
 import {
   DEFAULT_RANDOMIZATION,
   NO_RANDOMIZATION,
@@ -9,7 +16,7 @@ import {
   type DomainRandomization,
   type TaskId,
 } from '../sim/env';
-import type { TrainerRequest, TrainerResponse } from '../sim/trainer.worker';
+import { defaultWorkerCount, ParallelArsRun } from '../sim/parallelTrainer';
 import type { Demonstration, RobotModelConfig } from '../robotics/types';
 
 interface TrainingSandboxModalProps {
@@ -44,8 +51,22 @@ const DR_FIELDS: Array<{ key: keyof DomainRandomization; label: string; step: nu
   { key: 'obsNoise', label: 'Obs noise σ', step: 0.001 },
 ];
 
+/** Run lengths: how many ARS iterations, at the default N / b. */
+const PRESETS: Array<{ label: string; iterations: number; hint: string }> = [
+  { label: 'Quick', iterations: 30, hint: 'a first look, under a minute' },
+  { label: 'Standard', iterations: 100, hint: 'reach usually converges' },
+  { label: 'Long', iterations: 300, hint: 'squeeze out the last %' },
+];
+
+type StartFrom = 'scratch' | 'imported' | 'best';
+
+const formatDuration = (ms: number) => {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return s >= 60 ? `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s` : `${s}s`;
+};
+
 const inputClass =
-  'w-full rounded border border-white/10 bg-[#0d1117] px-2 py-1 font-mono-tabular text-xs text-slate-100 tabular-nums focus:border-sky-500 focus:outline-none';
+  'w-full rounded border border-white/10 bg-[#121212] px-2 py-1 font-mono-tabular text-xs text-slate-100 tabular-nums focus:border-sky-500 focus:outline-none';
 
 function downloadJson(filename: string, data: unknown): void {
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
@@ -63,7 +84,7 @@ const LearningCurve: React.FC<{ history: ArsProgress[] }> = ({ history }) => {
   const P = 28;
   if (history.length < 2) {
     return (
-      <div className="flex h-[150px] items-center justify-center rounded border border-white/10 bg-[#0d1117] text-xs text-slate-500">
+      <div className="flex h-[150px] items-center justify-center rounded border border-white/10 bg-[#121212] text-xs text-slate-500">
         Learning curve appears after 2 iterations
       </div>
     );
@@ -77,7 +98,7 @@ const LearningCurve: React.FC<{ history: ArsProgress[] }> = ({ history }) => {
   const yS = (v: number) => H - P / 2 - v * (H - P);
   const path = (pts: Array<[number, number]>) => pts.map(([px, py], i) => `${i ? 'L' : 'M'}${px.toFixed(1)},${py.toFixed(1)}`).join(' ');
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full rounded border border-white/10 bg-[#0d1117]" role="img" aria-label="Training learning curve">
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full rounded border border-white/10 bg-[#121212]" role="img" aria-label="Training learning curve">
       <path d={path(history.map((h, i) => [x(i), yS(h.successRate)]))} fill="none" stroke="#34d399" strokeWidth={1.5} strokeDasharray="4 3" />
       <path d={path(history.map((h, i) => [x(i), yR(h.meanReturn)]))} fill="none" stroke="#38bdf8" strokeWidth={2} />
       <text x={4} y={12} className="fill-slate-400" fontSize={10}>{hi.toFixed(1)}</text>
@@ -100,36 +121,40 @@ export const TrainingSandboxModal: React.FC<TrainingSandboxModalProps> = ({ open
   const [history, setHistory] = useState<ArsProgress[]>([]);
   const [running, setRunning] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
-  const workerRef = useRef<Worker | null>(null);
+  const [imported, setImported] = useState<{ name: string; policy: LinearPolicy } | null>(null);
+  const [startFrom, setStartFrom] = useState<StartFrom>('scratch');
+  const [workers] = useState(defaultWorkerCount);
+  const runRef = useRef<ParallelArsRun | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  // The last finished/stopped run's best checkpoint, so a new run can continue from it
+  const lastBestRef = useRef<ArsProgress['best'] | null>(null);
 
-  useEffect(() => () => workerRef.current?.terminate(), []);
+  useEffect(() => () => runRef.current?.dispose(), []);
 
   if (!open) return null;
 
   const latest = history[history.length - 1];
-  const best = latest?.best;
+  const best = latest?.best ?? lastBestRef.current;
   const task = TASKS[taskId];
+  const effectiveMode: ActionMode = actionMode;
+
+  // Which policy a run starts from, and whether it fits the current task / robot / action space
+  const startPolicy: LinearPolicy | undefined =
+    startFrom === 'imported' ? imported?.policy : startFrom === 'best' ? best?.policy : undefined;
+  const startMismatch = (() => {
+    if (!startPolicy) return startFrom === 'scratch' ? null : 'nothing to continue from yet';
+    if (startPolicy.robotId !== robot.id) return `trained on ${startPolicy.robotId}: switch the robot in the toolbar`;
+    if (startPolicy.taskId !== taskId) return `trained on task "${TASKS[startPolicy.taskId].name}"`;
+    if (taskId !== 'balance' && startPolicy.actionMode !== effectiveMode) return `uses action space ${startPolicy.actionMode}`;
+    return null;
+  })();
 
   const start = () => {
-    workerRef.current?.terminate();
-    const worker = new Worker(new URL('../sim/trainer.worker.ts', import.meta.url), { type: 'module' });
-    workerRef.current = worker;
+    runRef.current?.dispose();
+    if (latest?.best) lastBestRef.current = latest.best;
     setHistory([]);
-    setStatus('Starting worker…');
+    setStatus(`Starting ${workers} worker${workers > 1 ? 's' : ''}…`);
     setRunning(true);
-    worker.onmessage = (e: MessageEvent<TrainerResponse>) => {
-      const msg = e.data;
-      if (msg.type === 'progress') {
-        setHistory((h) => [...h, msg.progress]);
-        setStatus(null);
-        if (msg.preview && livePreviewRef.current) onPreview(msg.preview);
-      } else {
-        setRunning(false);
-        setStatus(msg.type === 'error' ? `Error: ${msg.message}` : msg.stopped ? 'Stopped' : 'Training complete');
-        worker.terminate();
-        workerRef.current = null;
-      }
-    };
     const config: ArsConfig = {
       ...hyper,
       taskId,
@@ -137,18 +162,63 @@ export const TrainingSandboxModal: React.FC<TrainingSandboxModalProps> = ({ open
       robotId: robot.id,
       randomization: randomize ? dr : NO_RANDOMIZATION,
     };
-    worker.postMessage({ type: 'start', config, preview: true } satisfies TrainerRequest);
+    runRef.current = new ParallelArsRun(
+      config,
+      { workers, initialPolicy: startPolicy, preview: () => livePreviewRef.current },
+      {
+        onProgress: (progress, preview) => {
+          setHistory((h) => [...h, progress]);
+          setStatus(null);
+          if (preview && livePreviewRef.current) onPreview(preview);
+        },
+        onDone: (stopped) => {
+          setRunning(false);
+          setStatus(stopped ? 'Stopped' : 'Training complete');
+          runRef.current = null;
+        },
+        onError: (message) => {
+          setRunning(false);
+          setStatus(`Error: ${message}`);
+          runRef.current = null;
+        },
+      },
+    );
   };
 
-  const stop = () => workerRef.current?.postMessage({ type: 'stop' } satisfies TrainerRequest);
+  const stop = () => runRef.current?.stop();
 
-  const watchBest = () => {
-    if (!best) return;
+  /** Policy to watch / export: this run's best, else the one a run would start from. */
+  const shownPolicy = best?.policy ?? startPolicy ?? imported?.policy;
+
+  const watchPolicy = () => {
+    if (!shownPolicy) return;
     // Default scene + no randomization so the replay in the viewer matches the recorded rollout
     const seed = 1_000_000 + Math.floor(Math.random() * 1000);
-    const r = rolloutToDemonstration(best.policy, seed, NO_RANDOMIZATION, `ARS it ${best.iteration}`);
+    const label = best ? `ARS it ${best.iteration}` : imported ? `imported ${imported.name}` : 'policy';
+    const r = rolloutToDemonstration(shownPolicy, seed, NO_RANDOMIZATION, label);
     onAddDemonstration(r.demo);
     setStatus(`Added rollout (seed ${seed}, return ${r.return.toFixed(2)}${r.success ? ', success' : ''}) to Demonstrations`);
+  };
+
+  const importPolicy = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      if (file.size > 2_000_000) throw new Error('File is larger than 2 MB');
+      const policy = parseLinearPolicy(await file.text());
+      setImported({ name: file.name, policy });
+      setStartFrom('imported');
+      // Match the panel to the policy so it can be fine-tuned right away
+      setTaskId(policy.taskId);
+      if (policy.taskId !== 'balance') setActionMode(policy.actionMode);
+      setStatus(
+        `Imported ${file.name}: ${TASKS[policy.taskId].name}, ${policy.robotId}` +
+          (policy.robotId !== robot.id ? `. Switch the robot to ${policy.robotId} to train or watch it.` : '. Train to fine-tune it, or watch it.'),
+      );
+    } catch (err) {
+      setStatus(`Import failed: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      if (fileRef.current) fileRef.current.value = '';
+    }
   };
 
   const numberField = <T extends object>(obj: T, set: (v: T) => void, key: keyof T, step: number, disabled: boolean) => (
@@ -169,12 +239,15 @@ export const TrainingSandboxModal: React.FC<TrainingSandboxModalProps> = ({ open
 
   // Docked side panel (no backdrop) so the 3D viewer stays visible for the live preview
   return (
-    <div role="dialog" aria-label="Training Sandbox" className="fixed bottom-0 right-0 top-12 z-40 flex w-[460px] max-w-full flex-col border-l border-white/15 bg-[#141820] shadow-2xl">
+    <div role="dialog" aria-label="Training Sandbox" className="fixed bottom-0 right-0 top-12 z-40 flex w-[460px] max-w-full flex-col border-l border-white/15 bg-[#181818] shadow-2xl">
       <div className="flex-1 overflow-y-auto p-4">
         <div className="flex items-center justify-between border-b border-white/10 pb-3">
           <div>
             <h2 className="text-sm font-semibold text-slate-100">Training Sandbox · ARS</h2>
-            <p className="text-[11px] text-slate-500">Gym-style env on Rapier3D · linear policy · Web Worker</p>
+            <p className="flex items-center gap-1 text-[11px] text-slate-500">
+              Gym-style env on Rapier3D · linear policy ·
+              <Cpu className="h-3 w-3" /> {workers} parallel worker{workers > 1 ? 's' : ''}
+            </p>
           </div>
           <button type="button" onClick={close} aria-label="Close Training Sandbox" className="cursor-pointer rounded p-1 text-slate-400 hover:bg-white/10 hover:text-white">
             <X className="h-4 w-4" />
@@ -206,7 +279,7 @@ export const TrainingSandboxModal: React.FC<TrainingSandboxModalProps> = ({ open
               <span className="block leading-relaxed text-slate-500">{task.description} Episode: {task.episodeSteps} steps @ 20 Hz.</span>
             </label>
 
-            <div className="rounded border border-white/10 bg-[#0d1117] px-2 py-1.5 text-slate-400">
+            <div className="rounded border border-white/10 bg-[#121212] px-2 py-1.5 text-slate-400">
               Robot: <span className="font-medium text-slate-200">{robot.name}</span>
               <span className="block text-[11px] text-slate-500">Change it in the toolbar. {robot.actuators.label}.</span>
             </div>
@@ -224,6 +297,64 @@ export const TrainingSandboxModal: React.FC<TrainingSandboxModalProps> = ({ open
                 <option value="joint_velocity">Joint velocities J1–J6 + gripper (7)</option>
               </select>
             </label>
+
+            <div className="space-y-1">
+              <span className="font-medium text-slate-300">Run length</span>
+              <div className="grid grid-cols-3 gap-1.5">
+                {PRESETS.map((p) => (
+                  <button
+                    key={p.label}
+                    type="button"
+                    disabled={running}
+                    title={p.hint}
+                    onClick={() => setHyper({ ...hyper, iterations: p.iterations })}
+                    className={`cursor-pointer rounded border px-2 py-1.5 text-left disabled:cursor-not-allowed disabled:opacity-50 ${
+                      hyper.iterations === p.iterations
+                        ? 'border-sky-500/60 bg-sky-500/15 text-sky-200'
+                        : 'border-white/10 bg-[#121212] text-slate-300 hover:bg-white/5'
+                    }`}
+                  >
+                    <span className="block font-medium">{p.label}</span>
+                    <span className="block text-[10px] text-slate-500">{p.iterations} iterations</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <span className="font-medium text-slate-300">Start from</span>
+              <div className="flex gap-1.5">
+                <select
+                  value={startFrom}
+                  disabled={running}
+                  onChange={(e) => setStartFrom(e.target.value as StartFrom)}
+                  className={inputClass}
+                >
+                  <option value="scratch">Scratch (zero policy)</option>
+                  <option value="best" disabled={!best}>Best checkpoint so far{best ? ` (it ${best.iteration})` : ''}</option>
+                  <option value="imported" disabled={!imported}>Imported policy{imported ? ` (${imported.name})` : ''}</option>
+                </select>
+                <button
+                  type="button"
+                  disabled={running}
+                  onClick={() => fileRef.current?.click()}
+                  title="Import a policy exported from AxisLab (axislab.linear-policy.v1 JSON)"
+                  className="flex shrink-0 cursor-pointer items-center gap-1 rounded border border-white/10 bg-[#1e1e1e] px-2 py-1 text-slate-200 hover:bg-[#2a2a2a] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Upload className="h-3.5 w-3.5" /> Import
+                </button>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept=".json,application/json"
+                  className="hidden"
+                  onChange={(e) => void importPolicy(e.target.files?.[0])}
+                />
+              </div>
+              {startMismatch && startFrom !== 'scratch' && (
+                <span className="block text-[11px] text-orange-300">Can't continue: {startMismatch}.</span>
+              )}
+            </div>
 
             <div className="grid grid-cols-2 gap-2">
               {HYPER_FIELDS.map((f) => (
@@ -258,22 +389,55 @@ export const TrainingSandboxModal: React.FC<TrainingSandboxModalProps> = ({ open
                   <Square className="h-3.5 w-3.5" /> Stop
                 </button>
               ) : (
-                <button type="button" onClick={start} className="flex cursor-pointer items-center gap-1.5 rounded bg-sky-600 px-3 py-1.5 font-medium text-white hover:bg-sky-500">
-                  <Play className="h-3.5 w-3.5" /> Train
+                <button
+                  type="button"
+                  onClick={start}
+                  disabled={startFrom !== 'scratch' && !!startMismatch}
+                  className="flex cursor-pointer items-center gap-1.5 rounded bg-sky-600 px-3 py-1.5 font-medium text-white hover:bg-sky-500 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Play className="h-3.5 w-3.5" /> {startFrom === 'scratch' ? 'Train' : 'Fine-tune'}
                 </button>
               )}
-              <button type="button" onClick={watchBest} disabled={!best || running} className="flex cursor-pointer items-center gap-1.5 rounded border border-white/10 bg-[#1a202b] px-3 py-1.5 text-slate-200 hover:bg-[#232b3a] disabled:cursor-not-allowed disabled:opacity-40">
-                <Eye className="h-3.5 w-3.5" /> Watch best in viewer
+              <button type="button" onClick={watchPolicy} disabled={!shownPolicy || running || shownPolicy.robotId !== robot.id} className="flex cursor-pointer items-center gap-1.5 rounded border border-white/10 bg-[#1e1e1e] px-3 py-1.5 text-slate-200 hover:bg-[#2a2a2a] disabled:cursor-not-allowed disabled:opacity-40">
+                <Eye className="h-3.5 w-3.5" /> {best ? 'Watch best in viewer' : 'Watch policy'}
               </button>
               <button
                 type="button"
-                onClick={() => best && downloadJson(`axislab_policy_${taskId}_it${best.iteration}.json`, best.policy)}
+                onClick={() => best && downloadJson(`axislab_policy_${robot.id}_${taskId}_it${best.iteration}.json`, best.policy)}
                 disabled={!best}
-                className="flex cursor-pointer items-center gap-1.5 rounded border border-white/10 bg-[#1a202b] px-3 py-1.5 text-slate-200 hover:bg-[#232b3a] disabled:cursor-not-allowed disabled:opacity-40"
+                className="flex cursor-pointer items-center gap-1.5 rounded border border-white/10 bg-[#1e1e1e] px-3 py-1.5 text-slate-200 hover:bg-[#2a2a2a] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <Download className="h-3.5 w-3.5" /> Export policy
               </button>
             </div>
+
+            {(running || latest) && (
+              <div className="space-y-1">
+                <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
+                  <div
+                    className="h-full rounded-full bg-sky-500 transition-[width] duration-300"
+                    style={{ width: `${latest ? (latest.iteration / hyper.iterations) * 100 : 0}%` }}
+                  />
+                </div>
+                <div className="flex justify-between font-mono-tabular text-[11px] text-slate-500">
+                  <span>{latest ? `${latest.iteration} / ${hyper.iterations} iterations` : 'warming up workers…'}</span>
+                  <span>
+                    {latest
+                      ? running
+                        ? `${formatDuration(latest.elapsedMs)} · ~${formatDuration((latest.elapsedMs / latest.iteration) * (hyper.iterations - latest.iteration))} left`
+                        : formatDuration(latest.elapsedMs)
+                      : ''}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {best && best.successRate >= 1 && (
+              <div className="flex items-center gap-2 rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-1.5 text-emerald-200">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                Solved: 100% success at iteration {best.iteration}. Watch it, export it, or fine-tune further.
+              </div>
+            )}
 
             <LearningCurve history={history} />
 
@@ -287,7 +451,7 @@ export const TrainingSandboxModal: React.FC<TrainingSandboxModalProps> = ({ open
             </div>
             {status && <p className="text-slate-400">{status}</p>}
 
-            <details className="rounded border border-white/10 bg-[#0d1117] p-2 text-slate-400">
+            <details className="rounded border border-white/10 bg-[#121212] p-2 text-slate-400">
               <summary className="cursor-pointer text-slate-300">Env API & spaces</summary>
               <pre className="mt-2 whitespace-pre-wrap font-mono-tabular text-[11px] leading-relaxed">{`env = new RobotArmEnv(task, randomization, actionMode, robot)   // src/sim/env.ts
 obs = env.reset(seed)

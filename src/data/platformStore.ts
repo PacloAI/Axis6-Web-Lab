@@ -65,8 +65,8 @@ export const AVATAR_COLOR_OPTIONS: Array<{
   bgClass: string;
   textClass: string;
 }> = [
-  { id: 'amber', label: 'Amber', bgClass: 'bg-amber-500', textClass: 'text-slate-950' },
-  { id: 'sky', label: 'Cobalt', bgClass: 'bg-sky-500', textClass: 'text-slate-950' },
+  { id: 'amber', label: 'Amber', bgClass: 'bg-orange-400', textClass: 'text-slate-950' },
+  { id: 'sky', label: 'Cobalt', bgClass: 'bg-sky-500', textClass: 'text-white' },
   { id: 'emerald', label: 'Emerald', bgClass: 'bg-emerald-500', textClass: 'text-slate-950' },
   { id: 'rose', label: 'Crimson', bgClass: 'bg-rose-500', textClass: 'text-white' },
   { id: 'slate', label: 'Graphite', bgClass: 'bg-slate-600', textClass: 'text-white' },

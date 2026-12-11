@@ -30,8 +30,8 @@ export const StudioEnvironmentRig: React.FC = () => {
 
   return (
     <>
-      <color attach="background" args={['#0d1015']} />
-      <fog attach="fog" args={['#0d1015', 3.5, 9.5]} />
+      <color attach="background" args={['#121212']} />
+      <fog attach="fog" args={['#121212', 3.5, 9.5]} />
 
       {/* Warm Key Light with tight shadow frustum */}
       <directionalLight
@@ -51,7 +51,7 @@ export const StudioEnvironmentRig: React.FC = () => {
       />
 
       {/* Cool Sky / Dark Floor Hemisphere Fill */}
-      <hemisphereLight args={['#b8d4f5', '#1b2029', 0.78]} />
+      <hemisphereLight args={['#dfe8f5', '#1f1f1f', 0.78]} />
 
       {/* Cool Rim Light from rear-left for crisp bevel separation */}
       <directionalLight position={[-1.4, 1.5, -1.3]} intensity={0.95} color="#93c5fd" />
@@ -124,13 +124,13 @@ export const LabWorkbench: React.FC<LabWorkbenchProps> = ({ showGrid }) => {
       {/* Dark Laboratory Floor */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0.3, -0.82, 0]} receiveShadow>
         <planeGeometry args={[16, 16]} />
-        <meshStandardMaterial color="#0b0e13" roughness={0.92} metalness={0.08} />
+        <meshStandardMaterial color="#0f0f0f" roughness={0.92} metalness={0.08} />
       </mesh>
 
       {/* Optional Reference Grid on Bench */}
       {showGrid && (
         <gridHelper
-          args={[1.2, 24, '#38bdf8', '#1e293b']}
+          args={[1.2, 24, '#4a90ff', '#2a2a2a']}
           position={[0.32, 0.0012, 0]}
         />
       )}
@@ -286,7 +286,7 @@ export const InteractivePhysicsObjects: React.FC<InteractivePhysicsObjectsProps>
 
   const renderCompositeProp = (spec: SceneObjectSpec) => {
     const isSelected = selectedObjectId === spec.id;
-    const emissive = isSelected ? '#f59e0b' : '#000000';
+    const emissive = isSelected ? '#4a90ff' : '#000000';
     const emissiveIntensity = isSelected ? 0.25 : 0;
 
     if (spec.kind === 'cube') {
@@ -459,7 +459,7 @@ export const InteractivePhysicsObjects: React.FC<InteractivePhysicsObjectsProps>
       {/* Receiving trays: kinematic bodies, drag to slide them along the bench */}
       {trays.map((spec) => {
         const [w, h, d] = spec.dimensions;
-        const wallGlow = selectedObjectId === spec.id ? '#f59e0b' : '#000000';
+        const wallGlow = selectedObjectId === spec.id ? '#4a90ff' : '#000000';
         const wallGlowI = selectedObjectId === spec.id ? 0.25 : 0;
         return (
           <group

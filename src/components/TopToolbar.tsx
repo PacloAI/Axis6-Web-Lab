@@ -81,7 +81,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
     peakLoadPct > 80
       ? 'bg-red-500'
       : peakLoadPct > 55
-        ? 'bg-amber-400'
+        ? 'bg-orange-400'
         : 'bg-emerald-400';
 
   const avatarColorMeta =
@@ -89,17 +89,19 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
     AVATAR_COLOR_OPTIONS[0];
 
   return (
-    <header className="flex h-12 shrink-0 items-center justify-between gap-4 border-b border-white/10 bg-[#12161d] px-4">
+    <header className="flex h-12 shrink-0 items-center justify-between gap-4 border-b border-white/10 bg-[#161616] px-4">
       {/* Brand / Workbench Label */}
       <div className="flex items-center gap-3 shrink-0">
         {onReturnToLanding ? (
           <button
             type="button"
             onClick={onReturnToLanding}
-            aria-label="Back to AxisLab 6 Home"
-            className="text-sm font-semibold tracking-tight text-slate-100 hover:text-amber-400 transition-colors whitespace-nowrap cursor-pointer"
+            aria-label="Back to axislab home"
+            className="flex items-center gap-2 text-sm font-semibold tracking-tight text-slate-100 hover:opacity-80 transition-opacity whitespace-nowrap cursor-pointer"
           >
-            AxisLab 6
+            <img src="/favicon.svg" alt="" className="h-5 w-5" />
+            axislab
+            <span className="font-mono text-[10px] font-normal tracking-wider text-slate-500">by paclo</span>
           </button>
         ) : (
           <span className="text-sm font-semibold tracking-tight text-slate-100 whitespace-nowrap">
@@ -139,7 +141,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           type="button"
           onClick={onResetLab}
           aria-label="Reset Lab"
-          className="flex items-center gap-1.5 rounded border border-white/10 bg-[#1a202b] px-2.5 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-[#232b3a] whitespace-nowrap shrink-0 cursor-pointer"
+          className="flex items-center gap-1.5 rounded border border-white/10 bg-[#1e1e1e] px-2.5 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-[#2a2a2a] whitespace-nowrap shrink-0 cursor-pointer"
         >
           <RotateCcw className="h-3.5 w-3.5" />
           <span>Reset</span>
@@ -155,7 +157,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           className={`flex items-center gap-1.5 rounded px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
             isRecording
               ? 'bg-red-600 text-white hover:bg-red-500'
-              : 'border border-white/10 bg-[#1a202b] text-slate-200 hover:bg-[#232b3a]'
+              : 'border border-white/10 bg-[#1e1e1e] text-slate-200 hover:bg-[#2a2a2a]'
           }`}
         >
           {isRecording ? (
@@ -179,7 +181,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           aria-label={isPlayingDemo ? 'Pause Playback' : 'Play Demonstration'}
           className={`flex items-center gap-1.5 rounded px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
             isPlayingDemo
-              ? 'bg-sky-500 text-slate-950 hover:bg-sky-400'
+              ? 'bg-sky-500 text-white hover:bg-sky-400'
               : 'bg-amber-500 text-slate-950 hover:bg-amber-400'
           }`}
         >
@@ -204,7 +206,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           onClick={onExportJSON}
           disabled={!hasActiveDemo}
           aria-label="Export JSON"
-          className="flex items-center gap-1 rounded border border-white/10 bg-[#1a202b] px-2.5 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-[#232b3a] whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40"
+          className="flex items-center gap-1 rounded border border-white/10 bg-[#1e1e1e] px-2.5 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-[#2a2a2a] whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40"
         >
           <Download className="h-3.5 w-3.5 text-slate-400" />
           <span>JSON</span>
@@ -214,7 +216,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           onClick={onExportCSV}
           disabled={!hasActiveDemo}
           aria-label="Export CSV"
-          className="flex items-center gap-1 rounded border border-white/10 bg-[#1a202b] px-2.5 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-[#232b3a] whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40"
+          className="flex items-center gap-1 rounded border border-white/10 bg-[#1e1e1e] px-2.5 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-[#2a2a2a] whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40"
         >
           <FileSpreadsheet className="h-3.5 w-3.5 text-slate-400" />
           <span>CSV</span>
@@ -225,7 +227,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
       <div className="flex items-center gap-2 shrink-0">
         <div
           aria-label="System Power Indicator"
-          className="flex items-center gap-2 rounded border border-white/10 bg-[#0d1015] px-2.5 py-1"
+          className="flex items-center gap-2 rounded border border-white/10 bg-[#121212] px-2.5 py-1"
         >
           <Zap className="h-3.5 w-3.5 text-amber-400 shrink-0" />
           <div className="flex items-center gap-1.5 font-mono-tabular text-xs">
@@ -249,7 +251,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
             aria-label="Robot model"
             value={robotId}
             onChange={(e) => onSelectRobot(e.target.value)}
-            className="rounded border border-white/10 bg-[#1a202b] px-1.5 py-1.5 text-xs text-slate-200 cursor-pointer"
+            className="rounded border border-white/10 bg-[#1e1e1e] px-1.5 py-1.5 text-xs text-slate-200 cursor-pointer"
           >
             {ROBOT_MODELS.map((r) => (
               <option key={r.id} value={r.id}>
@@ -263,7 +265,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           aria-label="Experiment"
           value={experiment}
           onChange={(e) => onSelectExperiment(e.target.value as 'workbench' | 'balance')}
-          className="rounded border border-white/10 bg-[#1a202b] px-1.5 py-1.5 text-xs text-slate-200 shrink-0 cursor-pointer"
+          className="rounded border border-white/10 bg-[#1e1e1e] px-1.5 py-1.5 text-xs text-slate-200 shrink-0 cursor-pointer"
         >
           <option value="workbench">Workbench (gripper)</option>
           <option value="balance">Balance (plate + ball)</option>
@@ -282,7 +284,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           type="button"
           onClick={onOpenTrainingSandbox}
           aria-label="Open Training Sandbox"
-          className="flex items-center gap-1.5 rounded border border-white/10 bg-[#1a202b] px-2.5 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:bg-[#232b3a] whitespace-nowrap shrink-0 cursor-pointer"
+          className="flex items-center gap-1.5 rounded border border-white/10 bg-[#1e1e1e] px-2.5 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:bg-[#2a2a2a] whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Brain className="h-3.5 w-3.5 text-violet-400" />
           <span>Train</span>
@@ -292,7 +294,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           type="button"
           onClick={onOpenBridgeModal}
           aria-label="Configure Hardware Bridge"
-          className="flex items-center gap-1.5 rounded border border-white/10 bg-[#1a202b] px-2.5 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:bg-[#232b3a] whitespace-nowrap shrink-0 cursor-pointer"
+          className="flex items-center gap-1.5 rounded border border-white/10 bg-[#1e1e1e] px-2.5 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:bg-[#2a2a2a] whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Link2 className="h-3.5 w-3.5 text-sky-400" />
           <span>{bridgeState === 'connected' ? 'ROS 2' : 'Bridge'}</span>
@@ -302,7 +304,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           type="button"
           onClick={onOpenFeedbackModal}
           aria-label="Open Feedback Menu"
-          className="flex items-center gap-1.5 rounded border border-white/10 bg-[#1a202b] px-2.5 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:bg-[#232b3a] whitespace-nowrap shrink-0 cursor-pointer"
+          className="flex items-center gap-1.5 rounded border border-white/10 bg-[#1e1e1e] px-2.5 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:bg-[#2a2a2a] whitespace-nowrap shrink-0 cursor-pointer"
         >
           <MessageSquare className="h-3.5 w-3.5 text-amber-400" />
           <span>Feedback</span>
@@ -312,7 +314,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           type="button"
           onClick={onOpenProfileOrAuth}
           aria-label={profile ? 'Customize Profile' : 'Register or Sign In'}
-          className="flex items-center gap-1.5 rounded border border-white/10 bg-[#1a202b] px-2.5 py-1 text-xs font-medium text-slate-200 transition-colors hover:bg-[#232b3a] whitespace-nowrap shrink-0 cursor-pointer"
+          className="flex items-center gap-1.5 rounded border border-white/10 bg-[#1e1e1e] px-2.5 py-1 text-xs font-medium text-slate-200 transition-colors hover:bg-[#2a2a2a] whitespace-nowrap shrink-0 cursor-pointer"
         >
           {profile ? (
             <>

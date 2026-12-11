@@ -74,11 +74,11 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
   return (
     <aside
       aria-label="Robot Joint, IK, and Gripper Controls"
-      className="flex h-full w-80 shrink-0 flex-col border-l border-white/10 bg-[#12161d] overflow-y-auto ide-scroll"
+      className="flex h-full w-80 shrink-0 flex-col border-l border-white/10 bg-[#161616] overflow-y-auto ide-scroll"
     >
       {/* Control Mode Segmented Switcher */}
       <div className="border-b border-white/10 p-2.5">
-        <div className="grid grid-cols-2 gap-1 rounded bg-[#0d1015] p-1 border border-white/10">
+        <div className="grid grid-cols-2 gap-1 rounded bg-[#121212] p-1 border border-white/10">
           <button
             type="button"
             onClick={() => onChangeControlMode('joint')}
@@ -115,7 +115,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
           {controlMode === 'ik' ? (
             <span
               className={`text-[11px] font-mono-tabular ${
-                ikConverged ? 'text-emerald-400' : 'text-amber-400'
+                ikConverged ? 'text-emerald-400' : 'text-orange-400'
               }`}
             >
               err {ikPositionErrorMm.toFixed(1)} mm
@@ -134,7 +134,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
               className={`flex flex-1 items-center justify-center gap-1.5 rounded px-2 py-1 text-xs font-medium transition-colors cursor-pointer ${
                 gizmoMode === 'translate'
                   ? 'bg-sky-500/20 text-sky-300 border border-sky-400/40'
-                  : 'bg-[#1a202b] text-slate-300 border border-white/5 hover:bg-[#232b3a]'
+                  : 'bg-[#1e1e1e] text-slate-300 border border-white/5 hover:bg-[#2a2a2a]'
               }`}
             >
               <Move className="h-3.5 w-3.5" />
@@ -146,7 +146,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
               className={`flex flex-1 items-center justify-center gap-1.5 rounded px-2 py-1 text-xs font-medium transition-colors cursor-pointer ${
                 gizmoMode === 'rotate'
                   ? 'bg-sky-500/20 text-sky-300 border border-sky-400/40'
-                  : 'bg-[#1a202b] text-slate-300 border border-white/5 hover:bg-[#232b3a]'
+                  : 'bg-[#1e1e1e] text-slate-300 border border-white/5 hover:bg-[#2a2a2a]'
               }`}
             >
               <RotateCw className="h-3.5 w-3.5" />
@@ -182,7 +182,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
                         onChangeIkTargetPos(idx as 0 | 1 | 2, val);
                       }
                     }}
-                    className="w-full rounded border border-white/10 bg-[#0d1015] px-1.5 py-0.5 font-mono-tabular text-xs text-slate-100 focus:border-amber-500 focus:outline-none"
+                    className="w-full rounded border border-white/10 bg-[#121212] px-1.5 py-0.5 font-mono-tabular text-xs text-slate-100 focus:border-amber-500 focus:outline-none"
                   />
                 </label>
               ))}
@@ -214,7 +214,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
                         onChangeIkTargetEuler(idx as 0 | 1 | 2, val);
                       }
                     }}
-                    className="w-full rounded border border-white/10 bg-[#0d1015] px-1.5 py-0.5 font-mono-tabular text-xs text-slate-100 focus:border-amber-500 focus:outline-none"
+                    className="w-full rounded border border-white/10 bg-[#121212] px-1.5 py-0.5 font-mono-tabular text-xs text-slate-100 focus:border-amber-500 focus:outline-none"
                   />
                 </label>
               ))}
@@ -234,7 +234,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
               type="button"
               onClick={onHomeArm}
               aria-label="Move Arm to Home Position"
-              className="flex items-center gap-1 rounded border border-white/10 bg-[#1a202b] px-2 py-0.5 text-[11px] font-medium text-slate-200 hover:bg-[#232b3a] cursor-pointer"
+              className="flex items-center gap-1 rounded border border-white/10 bg-[#1e1e1e] px-2 py-0.5 text-[11px] font-medium text-slate-200 hover:bg-[#2a2a2a] cursor-pointer"
             >
               <Home className="h-3 w-3 text-amber-400" />
               <span>Home</span>
@@ -243,7 +243,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
               type="button"
               onClick={onZeroArm}
               aria-label="Zero All Joints"
-              className="rounded border border-white/10 bg-[#1a202b] px-2 py-0.5 text-[11px] font-medium text-slate-300 hover:bg-[#232b3a] cursor-pointer"
+              className="rounded border border-white/10 bg-[#1e1e1e] px-2 py-0.5 text-[11px] font-medium text-slate-300 hover:bg-[#2a2a2a] cursor-pointer"
             >
               Zero
             </button>
@@ -262,7 +262,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
               loadPct > 75
                 ? 'bg-red-500'
                 : loadPct > 45
-                  ? 'bg-amber-400'
+                  ? 'bg-orange-400'
                   : 'bg-sky-400';
 
             return (
@@ -288,7 +288,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
                       type="button"
                       aria-label={`Decrease ${joint.id} by 1 degree`}
                       onClick={() => onChangeJointAngle(idx, val - 1)}
-                      className="flex h-4 w-4 items-center justify-center rounded bg-[#1a202b] text-slate-300 hover:bg-[#273040] cursor-pointer"
+                      className="flex h-4 w-4 items-center justify-center rounded bg-[#1e1e1e] text-slate-300 hover:bg-[#303030] cursor-pointer"
                     >
                       <Minus className="h-2.5 w-2.5" />
                     </button>
@@ -299,7 +299,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
                       type="button"
                       aria-label={`Increase ${joint.id} by 1 degree`}
                       onClick={() => onChangeJointAngle(idx, val + 1)}
-                      className="flex h-4 w-4 items-center justify-center rounded bg-[#1a202b] text-slate-300 hover:bg-[#273040] cursor-pointer"
+                      className="flex h-4 w-4 items-center justify-center rounded bg-[#1e1e1e] text-slate-300 hover:bg-[#303030] cursor-pointer"
                     >
                       <Plus className="h-2.5 w-2.5" />
                     </button>
@@ -358,7 +358,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
           <button
             type="button"
             onClick={onOpenGripper}
-            className="rounded border border-white/10 bg-[#1a202b] px-3 py-1 text-xs font-medium text-slate-200 hover:bg-[#232b3a] cursor-pointer"
+            className="rounded border border-white/10 bg-[#1e1e1e] px-3 py-1 text-xs font-medium text-slate-200 hover:bg-[#2a2a2a] cursor-pointer"
           >
             Open Jaw
           </button>
@@ -371,7 +371,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
           </button>
         </div>
 
-        <div className="rounded border border-white/10 bg-[#0d1015] px-2.5 py-1.5 text-xs">
+        <div className="rounded border border-white/10 bg-[#121212] px-2.5 py-1.5 text-xs">
           <div className="flex items-center justify-between">
             <span className="text-slate-400">Contact State</span>
             <span

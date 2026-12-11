@@ -288,11 +288,11 @@ const IkGizmoController: React.FC<IkGizmoControllerProps> = ({
     >
       <mesh>
         <sphereGeometry args={[0.014, 14, 14]} />
-        <meshBasicMaterial color="#f59e0b" transparent opacity={0.85} />
+        <meshBasicMaterial color="#4a90ff" transparent opacity={0.85} />
       </mesh>
       <mesh rotation={[Math.PI / 2, 0, 0]}>
         <ringGeometry args={[0.024, 0.03, 24]} />
-        <meshBasicMaterial color="#f59e0b" side={THREE.DoubleSide} transparent opacity={0.75} />
+        <meshBasicMaterial color="#4a90ff" side={THREE.DoubleSide} transparent opacity={0.75} />
       </mesh>
     </group>
   );
@@ -429,7 +429,7 @@ export const RoboticsViewport: React.FC<RoboticsViewportProps> = ({
 
   if (contextLost) {
     return (
-      <div className="flex h-full w-full items-center justify-center bg-[#0d1015] text-sm text-slate-300">
+      <div className="flex h-full w-full items-center justify-center bg-[#121212] text-sm text-slate-300">
         WebGL context interrupted. Reloading graphics context...
       </div>
     );
@@ -437,7 +437,7 @@ export const RoboticsViewport: React.FC<RoboticsViewportProps> = ({
 
   return (
     <div
-      className="relative h-full w-full select-none bg-[#0d1015]"
+      className="relative h-full w-full select-none bg-[#121212]"
       data-testid="robotics-viewport"
       onPointerDown={() => setViewportWheelActive(true)}
       onPointerLeave={() => setViewportWheelActive(false)}

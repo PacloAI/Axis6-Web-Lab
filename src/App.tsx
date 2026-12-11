@@ -16,7 +16,7 @@ import {
   createSpecFromInventory,
   DEFAULT_FLOOR_MARKERS,
   duplicateSpec,
-  layoutForReach,
+  labLayoutFor,
   loadFloorMarkers,
   loadSceneObjects,
   saveFloorMarkers,
@@ -43,6 +43,7 @@ import {
   serializeDemoToCSV,
   serializeDemoToJSON,
   interpolateDemoAtTime,
+  parseDemonstrationImport,
   interpolateObjectsAtTime,
   updateDemoTiming,
 } from './robotics/dataset';
@@ -73,15 +74,6 @@ import {
 
 const ROBOT_STORAGE_KEY = 'axislab_robot_v1';
 
-/**
- * Lab layout for a robot: out-of-reach props moved within reach for small arms, keeping a 7 cm
- * circle clear under the resting gripper (on the hobby arms it rests ~4 cm above the bench and
- * would shove anything placed there).
- */
-function labLayoutFor(specs: SceneObjectSpec[], robot: RobotModelConfig): SceneObjectSpec[] {
-  const tcp = computeForwardKinematics(homeAnglesOf(robot), robot).tcpPosition;
-  return layoutForReach(specs, robot.maxReachMeters, [[tcp[0], tcp[2], 0.07]]);
-}
 import {
   computeRobotTelemetry,
   isBottleUprightOnBench,
@@ -374,6 +366,8 @@ export default function App() {
   } | null>(null);
 
   const [isPlayingDemo, setIsPlayingDemo] = useState(false);
+  const isPlayingDemoRef = useRef(false);
+  isPlayingDemoRef.current = isPlayingDemo;
   const [repeatPlayback, setRepeatPlayback] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
   const [playbackTimeMs, setPlaybackTimeMs] = useState(0);
@@ -661,6 +655,7 @@ export default function App() {
       graspedObjectId: g.graspedObjectId,
       objects,
       action,
+      robot: robotRef.current,
     });
     recordingFramesRef.current.push(frame);
     lastSampledRef.current = {
@@ -741,8 +736,10 @@ export default function App() {
       if (experimentRef.current === 'balance') handleResetBall();
       return;
     }
-    // Already previewing: the frame loop swaps in the newest policy at the loop end
-    if (previewingRef.current) return;
+    // Already previewing and playing: the frame loop swaps in the newest policy at the loop end.
+    // If the preview was paused (a timeline step clicked, Stop), restart it with this iteration,
+    // otherwise the viewer would stay frozen on an old policy while training goes on.
+    if (previewingRef.current && isPlayingDemoRef.current) return;
     previewingRef.current = true;
     syncSetupForDemo(demo);
     physicsRef.current?.resetObjects();
@@ -1045,6 +1042,13 @@ export default function App() {
   const handleSelectDemo = useCallback(
     (id: string) => {
       setIsPlayingDemo(false);
+      // Picking a library demo takes over from the training live preview (a running training
+      // brings its preview back at the next iteration)
+      if (previewDemo && id !== previewDemo.id) {
+        previewingRef.current = false;
+        latestPreviewRef.current = null;
+        setPreviewDemo(null);
+      }
       setActiveDemoId(id);
       setSelectedFrameIndex(0);
       playbackTimeRef.current = 0;
@@ -1057,7 +1061,7 @@ export default function App() {
         applyDemoAtTime(found, 0);
       }
     },
-    [demonstrations, applyDemoAtTime],
+    [demonstrations, applyDemoAtTime, previewDemo],
   );
 
   const handleDeleteDemo = useCallback(
@@ -1139,6 +1143,33 @@ export default function App() {
   );
 
   // Export handlers
+  const [importNotice, setImportNotice] = useState<string | null>(null);
+  const importNoticeTimer = useRef<number | undefined>(undefined);
+  const handleImportFiles = useCallback(async (files: File[]) => {
+    const added: Demonstration[] = [];
+    const problems: string[] = [];
+    for (const file of files.slice(0, 20)) {
+      if (file.size > 25_000_000) {
+        problems.push(`${file.name}: larger than 25 MB`);
+        continue;
+      }
+      const { demos, skipped } = parseDemonstrationImport(await file.text());
+      added.push(...demos);
+      problems.push(...skipped.map((m) => `${file.name}: ${m}`));
+    }
+    if (added.length) {
+      setIsPlayingDemo(false);
+      setDemonstrations((prev) => [...added, ...prev]);
+      setActiveDemoId(added[0].id);
+    }
+    const msg =
+      (added.length ? `Imported ${added.length} demonstration${added.length > 1 ? 's' : ''}` : 'Nothing imported') +
+      (problems.length ? ` · skipped: ${problems.slice(0, 2).join('; ')}${problems.length > 2 ? ` (+${problems.length - 2} more)` : ''}` : '');
+    setImportNotice(msg);
+    window.clearTimeout(importNoticeTimer.current);
+    importNoticeTimer.current = window.setTimeout(() => setImportNotice(null), 8000);
+  }, []);
+
   const handleExportJSON = useCallback(() => {
     if (!activeDemo) return;
     const slug = activeDemo.name.toLowerCase().replace(/[^a-z0-9]+/g, '_');
@@ -1341,7 +1372,7 @@ export default function App() {
 
   return (
     <div
-      className="flex h-screen w-screen flex-col overflow-hidden bg-[#0d1015] text-[#e6eaf0]"
+      className="flex h-screen w-screen flex-col overflow-hidden bg-[#121212] text-[#e6eaf0]"
       data-sim-ready={physicsReady ? 'true' : 'false'}
       data-control-mode={controlMode}
       data-grasping={gripper.isGrasping ? 'true' : 'false'}
@@ -1495,6 +1526,9 @@ export default function App() {
         onSelectDemo={handleSelectDemo}
         onDeleteDemo={handleDeleteDemo}
         onDuplicateDemo={handleDuplicateDemo}
+        onImportClick={(openPicker) => requireAccount('Importing datasets', openPicker)}
+        onImportFiles={(files) => void handleImportFiles(files)}
+        importNotice={importNotice}
         onToggleRecord={handleToggleRecord}
         onCaptureKeyframe={handleCaptureKeyframe}
         onPlay={handlePlayDemo}

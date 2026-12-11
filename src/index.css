@@ -9,12 +9,31 @@
 @import "@astryxdesign/core/astryx.css";
 @import "@astryxdesign/theme-neutral/theme.css";
 
-@layer base {
-  :root {
-    --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  }
+/* Simulator look: Astryx (Meta) neutral dark + a little 2026 SF polish.
+   The components use Tailwind's slate / amber / sky names; remapping the palettes here restyles
+   the whole simulator without touching its markup:
+   slate -> Astryx neutral greys, amber -> monochrome accent (white pills, blue selection text),
+   sky -> Meta blue. Real warnings use orange-*, which is left alone. */
+@theme {
+  --font-sans: "Roboto", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
+  --color-slate-50: #fafafa; --color-slate-100: #f1f1f1; --color-slate-200: #e2e2e2;
+  --color-slate-300: #c9c9c9; --color-slate-400: #a1a1a1; --color-slate-500: #7a7a7a;
+  --color-slate-600: #575757; --color-slate-700: #3d3d3d; --color-slate-800: #2a2a2a;
+  --color-slate-900: #1b1b1b; --color-slate-950: #0f0f0f;
+
+  --color-amber-50: #eef5ff; --color-amber-100: #dcebff; --color-amber-200: #b9d7ff;
+  --color-amber-300: #7fb4ff; --color-amber-400: #ffffff; --color-amber-500: #f1f1f1;
+  --color-amber-600: #d4d4d4;
+
+  --color-sky-200: #c4dcff; --color-sky-300: #8ab8ff; --color-sky-400: #4a90ff;
+  --color-sky-500: #0866ff; --color-sky-600: #0057e0;
+
+  --radius-xs: 4px; --radius-sm: 8px; --radius-md: 10px; --radius-lg: 14px;
+}
+
+@layer base {
   html {
     scroll-behavior: smooth;
   }
@@ -28,8 +47,9 @@
     overflow-x: hidden;
     overflow-y: auto;
     font-family: var(--font-sans);
-    background-color: #0d1015;
-    color: #e6eaf0;
+    background-color: #121212;
+    color: #f1f1f1;
+    -webkit-font-smoothing: antialiased;
   }
 
   #root {
@@ -38,44 +58,48 @@
   }
 }
 
+/* Numeric readouts: Roboto bold with fixed-width digits, so values don't jitter as they change */
 .font-mono-tabular {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
-/* Precision engineering range slider */
+/* Range slider: thin track, round white thumb with a soft ring */
 input[type="range"].robotics-slider {
   -webkit-appearance: none;
   appearance: none;
   height: 4px;
-  border-radius: 2px;
-  background: #242b36;
+  border-radius: 999px;
+  background: #2a2a2a;
   outline: none;
 }
 
 input[type="range"].robotics-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 12px;
-  height: 12px;
-  border-radius: 2px;
-  background: #f59e0b;
-  border: 1px solid #fef3c7;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #f1f1f1;
+  border: 0;
+  box-shadow: 0 0 0 4px rgba(8, 102, 255, 0.22), 0 1px 3px rgba(0, 0, 0, 0.5);
   cursor: pointer;
-  transition: transform 0.12s ease, background-color 0.12s ease;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
 
 input[type="range"].robotics-slider::-webkit-slider-thumb:hover {
-  transform: scale(1.15);
-  background: #fbbf24;
+  transform: scale(1.12);
+  box-shadow: 0 0 0 6px rgba(8, 102, 255, 0.3), 0 1px 3px rgba(0, 0, 0, 0.5);
 }
 
 input[type="range"].robotics-slider::-moz-range-thumb {
-  width: 12px;
-  height: 12px;
-  border-radius: 2px;
-  background: #f59e0b;
-  border: 1px solid #fef3c7;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #f1f1f1;
+  border: 0;
+  box-shadow: 0 0 0 4px rgba(8, 102, 255, 0.22);
   cursor: pointer;
 }
 
@@ -90,10 +114,18 @@ input[type="range"].robotics-slider::-moz-range-thumb {
 }
 
 .ide-scroll::-webkit-scrollbar-thumb {
-  background: #272f3c;
-  border-radius: 3px;
+  background: #333;
+  border-radius: 999px;
 }
 
 .ide-scroll::-webkit-scrollbar-thumb:hover {
-  background: #374151;
+  background: #474747;
+}
+
+/* Astryx's <Theme> wrapper (data-astryx-theme) sets these font variables inside a layer; an
+   unlayered rule wins over any layered one, so the whole simulator uses --font-sans (Roboto). */
+:root,
+[data-astryx-theme] {
+  --font-family-body: var(--font-sans);
+  --font-family-heading: var(--font-sans);
 }

@@ -72,7 +72,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   return (
     <aside
       aria-label="Scene Hierarchy and Environment"
-      className="flex h-full w-64 shrink-0 flex-col border-r border-white/10 bg-[#12161d] overflow-y-auto ide-scroll"
+      className="flex h-full w-64 shrink-0 flex-col border-r border-white/10 bg-[#161616] overflow-y-auto ide-scroll"
     >
       {/* Scene Hierarchy */}
       <div className="border-b border-white/10 p-2.5">
@@ -253,30 +253,30 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           </div>
           {selectedObjectRuntime ? (
             <div className="grid grid-cols-3 gap-1 font-mono-tabular text-[11px] text-slate-300">
-              <div className="rounded bg-[#1a202b] px-1.5 py-0.5">
+              <div className="rounded bg-[#1e1e1e] px-1.5 py-0.5">
                 <span className="text-slate-500">X </span>
                 {selectedObjectRuntime.position[0].toFixed(3)}
               </div>
-              <div className="rounded bg-[#1a202b] px-1.5 py-0.5">
+              <div className="rounded bg-[#1e1e1e] px-1.5 py-0.5">
                 <span className="text-slate-500">Y </span>
                 {selectedObjectRuntime.position[1].toFixed(3)}
               </div>
-              <div className="rounded bg-[#1a202b] px-1.5 py-0.5">
+              <div className="rounded bg-[#1e1e1e] px-1.5 py-0.5">
                 <span className="text-slate-500">Z </span>
                 {selectedObjectRuntime.position[2].toFixed(3)}
               </div>
             </div>
           ) : (
             <div className="grid grid-cols-3 gap-1 font-mono-tabular text-[11px] text-slate-300">
-              <div className="rounded bg-[#1a202b] px-1.5 py-0.5">
+              <div className="rounded bg-[#1e1e1e] px-1.5 py-0.5">
                 <span className="text-slate-500">X </span>
                 {selectedObjectSpec.initialPosition[0].toFixed(3)}
               </div>
-              <div className="rounded bg-[#1a202b] px-1.5 py-0.5">
+              <div className="rounded bg-[#1e1e1e] px-1.5 py-0.5">
                 <span className="text-slate-500">Y </span>
                 {selectedObjectSpec.initialPosition[1].toFixed(3)}
               </div>
-              <div className="rounded bg-[#1a202b] px-1.5 py-0.5">
+              <div className="rounded bg-[#1e1e1e] px-1.5 py-0.5">
                 <span className="text-slate-500">Z </span>
                 {selectedObjectSpec.initialPosition[2].toFixed(3)}
               </div>
@@ -385,7 +385,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 className={`rounded px-2 py-1 text-xs font-medium capitalize transition-colors cursor-pointer ${
                   cameraPreset === preset
                     ? 'bg-sky-500/20 text-sky-300 border border-sky-400/30'
-                    : 'bg-[#1a202b] text-slate-300 border border-white/5 hover:bg-[#232b3a]'
+                    : 'bg-[#1e1e1e] text-slate-300 border border-white/5 hover:bg-[#2a2a2a]'
                 }`}
               >
                 {preset}

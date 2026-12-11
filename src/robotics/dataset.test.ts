@@ -3,14 +3,17 @@ import assert from 'node:assert/strict';
 import {
   buildSampleBottleFlipDemo,
   buildSamplePickAndPlaceDemo,
+  buildServoArmPickPlaceDemo,
   createDemoFrame,
   interpolateDemoAtTime,
   interpolateObjectsAtTime,
+  parseDemonstrationImport,
   serializeDemoToCSV,
   serializeDemoToJSON,
   updateDemoTiming,
 } from './dataset';
-import { AXIS6_ROBOT_CONFIG, HOME_JOINT_ANGLES_DEG } from './robotModel';
+import { computeForwardKinematics } from './kinematics';
+import { AXIS6_ROBOT_CONFIG, HOME_JOINT_ANGLES_DEG, SO101_ROBOT_CONFIG } from './robotModel';
 
 test('Sample Pick & Place demo builds valid frames and reaches cube and bin', () => {
   const demo = buildSamplePickAndPlaceDemo();
@@ -122,4 +125,44 @@ test('updateDemoTiming normalizes timestamps starting at zero', () => {
   assert.equal(updated.frames[0].timestampMs, 0);
   assert.equal(updated.frames[1].timestampMs, 1250);
   assert.equal(updated.durationMs, 1250);
+});
+
+test('frames store the TCP of the robot they were recorded on', () => {
+  const demo = buildServoArmPickPlaceDemo(SO101_ROBOT_CONFIG);
+  assert.equal(demo.robotId, SO101_ROBOT_CONFIG.id);
+  for (const f of demo.frames) {
+    const fk = computeForwardKinematics(f.jointAnglesDeg, SO101_ROBOT_CONFIG).tcpPosition;
+    assert.ok(Math.hypot(fk[0] - f.tcpPosition[0], fk[1] - f.tcpPosition[1], fk[2] - f.tcpPosition[2]) < 1e-9);
+  }
+});
+
+test('exported demonstrations import back (single file, list, other robots)', () => {
+  const so = buildServoArmPickPlaceDemo(SO101_ROBOT_CONFIG);
+  const json = serializeDemoToJSON(so);
+  assert.equal(JSON.parse(json).robotModel, SO101_ROBOT_CONFIG.id);
+  const { demos, skipped } = parseDemonstrationImport(json);
+  assert.deepEqual(skipped, []);
+  assert.equal(demos.length, 1);
+  assert.equal(demos[0].robotId, SO101_ROBOT_CONFIG.id);
+  assert.notEqual(demos[0].id, so.id);
+  assert.equal(demos[0].frames.length, so.frames.length);
+  assert.deepEqual(demos[0].frames.map((f) => f.jointAnglesDeg), so.frames.map((f) => f.jointAnglesDeg));
+  assert.equal(demos[0].durationMs, so.durationMs);
+  const list = parseDemonstrationImport(JSON.stringify([JSON.parse(json), buildSamplePickAndPlaceDemo()]));
+  assert.equal(list.demos.length, 2);
+});
+
+test('demonstration import skips malformed input and never trusts stored poses', () => {
+  assert.deepEqual(parseDemonstrationImport('{oops').demos, []);
+  const demo = buildSamplePickAndPlaceDemo();
+  const broken = {
+    ...demo,
+    frames: demo.frames.map((f, i) => (i === 1 ? { ...f, jointAnglesDeg: [1, 2] } : { ...f, tcpPosition: [9, 9, 9] })),
+  };
+  const { demos } = parseDemonstrationImport(JSON.stringify(broken));
+  assert.equal(demos[0].frames.length, demo.frames.length - 1);
+  assert.notDeepEqual(demos[0].frames[0].tcpPosition, [9, 9, 9]);
+  const r = parseDemonstrationImport(JSON.stringify([{ name: 'x', frames: [] }, { ...demo, robotId: 'unknown-arm' }]));
+  assert.equal(r.demos.length, 0);
+  assert.equal(r.skipped.length, 2);
 });

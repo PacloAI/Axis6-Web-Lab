@@ -149,3 +149,15 @@ test('the receiving tray can be dragged across the bench and reset', async () =>
   assert.ok(Math.abs(tray()[0] - x0) < 1e-9 && Math.abs(tray()[2] - z0) < 1e-9);
   w.dispose();
 });
+
+test('a disposed world answers reads with empty results (viewport frame after a robot switch)', async () => {
+  await ensureRapierInitialized();
+  const w = new RoboticsPhysicsWorld();
+  assert.ok(w.getObjectStates().length > 0);
+  w.dispose();
+  assert.deepEqual(w.getObjectStates(), []);
+  assert.deepEqual(w.getObjectSnapshots(), []);
+  assert.equal(w.getBottleTelemetry(), null);
+  assert.equal(w.beginDrag('cube_red'), false);
+  w.dispose(); // idempotent
+});

@@ -24,7 +24,7 @@ export function createWorkbenchTexture(maxAnisotropy = 4): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d')!;
 
   // Dark anodized optical breadboard base
-  ctx.fillStyle = '#181d26';
+  ctx.fillStyle = '#1c1c1c';
   ctx.fillRect(0, 0, size, size);
 
   // Subtle brushed texture noise
@@ -67,12 +67,12 @@ export function createWorkbenchTexture(maxAnisotropy = 4): THREE.CanvasTexture {
   // Optical breadboard M6 tapped holes at intersections
   for (let x = 32; x < size; x += 64) {
     for (let y = 32; y < size; y += 64) {
-      ctx.fillStyle = '#0c0f14';
+      ctx.fillStyle = '#0e0e0e';
       ctx.beginPath();
       ctx.arc(x, y, 2.4, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.strokeStyle = 'rgba(203, 213, 225, 0.18)';
+      ctx.strokeStyle = 'rgba(226, 226, 226, 0.16)';
       ctx.lineWidth = 0.75;
       ctx.beginPath();
       ctx.arc(x, y, 3.1, 0, Math.PI * 2);

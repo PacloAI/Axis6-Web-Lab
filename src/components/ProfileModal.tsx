@@ -97,7 +97,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       aria-label="Profile Customization"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
     >
-      <div className="w-full max-w-lg rounded-lg border border-white/15 bg-[#141820] p-5 shadow-2xl">
+      <div className="w-full max-w-lg rounded-lg border border-white/15 bg-[#181818] p-5 shadow-2xl">
         <div className="flex items-center justify-between border-b border-white/10 pb-3">
           <h2 className="text-sm font-semibold text-slate-100">
             Customize Profile
@@ -114,7 +114,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
         <form onSubmit={handleSave} className="mt-4 space-y-4 text-xs">
           {/* Live Avatar & Color Picker */}
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-white/10 bg-[#0d1015] p-3">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-white/10 bg-[#121212] p-3">
             <div className="flex items-center gap-3">
               <div
                 className={`flex h-11 w-11 items-center justify-center rounded-md text-sm font-bold ${activeColor.bgClass} ${activeColor.textClass}`}
@@ -140,7 +140,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   aria-pressed={avatarColor === opt.id}
                   onClick={() => setAvatarColor(opt.id)}
                   className={`flex h-6 w-6 items-center justify-center rounded-full ${opt.bgClass} ${opt.textClass} cursor-pointer ${
-                    avatarColor === opt.id ? 'ring-2 ring-white ring-offset-2 ring-offset-[#0d1015]' : 'opacity-75 hover:opacity-100'
+                    avatarColor === opt.id ? 'ring-2 ring-white ring-offset-2 ring-offset-[#121212]' : 'opacity-75 hover:opacity-100'
                   }`}
                 >
                   {avatarColor === opt.id && <Check className="h-3 w-3" />}
@@ -157,7 +157,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 required
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
-                className="w-full rounded border border-white/15 bg-[#0d1015] px-3 py-2 text-xs text-slate-100 focus:border-amber-500 focus:outline-none"
+                className="w-full rounded border border-white/15 bg-[#121212] px-3 py-2 text-xs text-slate-100 focus:border-amber-500 focus:outline-none"
               />
             </label>
 
@@ -168,13 +168,13 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 value={bio}
                 onChange={(e) => setBio(e.target.value)}
                 placeholder="What are you building, testing, or exploring in AxisLab 6?"
-                className="w-full rounded border border-white/15 bg-[#0d1015] px-3 py-2 text-xs text-slate-100 focus:border-amber-500 focus:outline-none"
+                className="w-full rounded border border-white/15 bg-[#121212] px-3 py-2 text-xs text-slate-100 focus:border-amber-500 focus:outline-none"
               />
             </label>
           </div>
 
           {/* Simulator Preferences */}
-          <div className="space-y-2.5 rounded-md border border-white/10 bg-[#0d1015] p-3">
+          <div className="space-y-2.5 rounded-md border border-white/10 bg-[#121212] p-3">
             <div className="font-semibold text-slate-200">Simulator Preferences</div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="block space-y-1">
@@ -182,7 +182,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 <select
                   value={defaultControlMode}
                   onChange={(e) => setDefaultControlMode(e.target.value as ControlMode)}
-                  className="w-full rounded border border-white/15 bg-[#141820] px-2.5 py-1.5 text-xs text-slate-100 focus:border-amber-500 focus:outline-none"
+                  className="w-full rounded border border-white/15 bg-[#181818] px-2.5 py-1.5 text-xs text-slate-100 focus:border-amber-500 focus:outline-none"
                 >
                   <option value="joint">Joint Control (J1–J6)</option>
                   <option value="ik">Direct IK Manipulation</option>
@@ -232,7 +232,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded border border-white/10 bg-[#1a202b] px-4 py-2 text-xs font-medium text-slate-200 hover:bg-[#232b3a] cursor-pointer"
+                className="rounded border border-white/10 bg-[#1e1e1e] px-4 py-2 text-xs font-medium text-slate-200 hover:bg-[#2a2a2a] cursor-pointer"
               >
                 Close
               </button>

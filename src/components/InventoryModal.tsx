@@ -35,7 +35,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({ open, onClose, o
 
   return (
     <div role="dialog" aria-modal="true" aria-label="Lab Item Inventory" className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-      <div className="max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-lg border border-white/15 bg-[#141820] p-5 shadow-2xl">
+      <div className="max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-lg border border-white/15 bg-[#181818] p-5 shadow-2xl">
         <div className="flex items-center justify-between border-b border-white/10 pb-3">
           <div>
             <h2 className="text-sm font-semibold text-slate-100">Lab Item Inventory</h2>
@@ -52,14 +52,14 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({ open, onClose, o
               <h3 className="mb-1.5 font-semibold text-slate-300">{KIND_LABEL[g.kind]}</h3>
               <div className="grid gap-1.5 sm:grid-cols-2">
                 {g.items.map((item) => (
-                  <div key={item.templateId} className="flex items-center gap-2 rounded border border-white/10 bg-[#1a202b] px-2 py-1.5">
+                  <div key={item.templateId} className="flex items-center gap-2 rounded border border-white/10 bg-[#1e1e1e] px-2 py-1.5">
                     <span className="h-6 w-6 shrink-0 rounded-sm border border-white/10" style={{ backgroundColor: item.color }} />
                     <div className="min-w-0 flex-1">
                       <div className="truncate font-medium text-slate-200">{item.name}</div>
                       <div className="truncate font-mono-tabular text-[11px] tabular-nums text-slate-500">
                         {sizeLabel(item)} · {(inventoryMassKg(item) * 1000).toFixed(0)} g · {item.material}
                       </div>
-                      {item.note && <div className="truncate text-[11px] text-amber-400/80">{item.note}</div>}
+                      {item.note && <div className="truncate text-[11px] text-orange-300/80">{item.note}</div>}
                     </div>
                     <button
                       type="button"

@@ -3,8 +3,9 @@
  * density x volume (or an explicit mass for hollow items), so physics behaves like the real thing.
  * Pure logic (no DOM except guarded localStorage) so it runs under node:test.
  */
-import { DEFAULT_SCENE_OBJECTS } from './robotModel';
-import type { FloorMarker, SceneObjectKind, SceneObjectSpec, Vec3Tuple } from './types';
+import { computeForwardKinematics } from './kinematics';
+import { DEFAULT_SCENE_OBJECTS, homeAnglesOf } from './robotModel';
+import type { FloorMarker, RobotModelConfig, SceneObjectKind, SceneObjectSpec, Vec3Tuple } from './types';
 
 export interface InventoryItem {
   templateId: string;
@@ -151,6 +152,16 @@ export function layoutForReach(
     result.set(spec.id, next);
   }
   return specs.map((s) => result.get(s.id) ?? s);
+}
+
+/**
+ * Lab layout for a robot: out-of-reach props moved within reach for small arms, keeping a 7 cm
+ * circle clear under the resting gripper (on the hobby arms it rests ~4 cm above the bench and
+ * would shove anything placed there). Used by the simulator and by the seeded demos.
+ */
+export function labLayoutFor(specs: SceneObjectSpec[], robot: RobotModelConfig): SceneObjectSpec[] {
+  const tcp = computeForwardKinematics(homeAnglesOf(robot), robot).tcpPosition;
+  return layoutForReach(specs, robot.maxReachMeters, [[tcp[0], tcp[2], 0.07]]);
 }
 
 /**

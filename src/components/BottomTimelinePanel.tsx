@@ -8,6 +8,7 @@ import {
   Repeat,
   Square,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import type { SimulationTelemetrySample } from '../robotics/telemetry';
 import type { ActionType, Demonstration } from '../robotics/types';
@@ -53,6 +54,11 @@ interface BottomTimelinePanelProps {
   onSelectDemo: (id: string) => void;
   onDeleteDemo: (id: string) => void;
   onDuplicateDemo: (id: string) => void;
+  /** Ask to import (the app may gate it); call `openPicker` to show the file dialog. */
+  onImportClick: (openPicker: () => void) => void;
+  onImportFiles: (files: File[]) => void;
+  /** Result of the last import, shown under the list header. */
+  importNotice: string | null;
   onToggleRecord: () => void;
   onCaptureKeyframe: () => void;
   onPlay: () => void;
@@ -89,6 +95,9 @@ export const BottomTimelinePanel: React.FC<BottomTimelinePanelProps> = ({
   onSelectDemo,
   onDeleteDemo,
   onDuplicateDemo,
+  onImportClick,
+  onImportFiles,
+  importNotice,
   onToggleRecord,
   onCaptureKeyframe,
   onPlay,
@@ -101,6 +110,7 @@ export const BottomTimelinePanel: React.FC<BottomTimelinePanelProps> = ({
   onUpdateFrameAction,
   onDeleteFrame,
 }) => {
+  const importInputRef = React.useRef<HTMLInputElement>(null);
   const activeDemo =
     demonstrations.find((d) => d.id === activeDemoId) ?? null;
   const totalMs = Math.max(100, activeDemo?.durationMs ?? 1000);
@@ -114,7 +124,7 @@ export const BottomTimelinePanel: React.FC<BottomTimelinePanelProps> = ({
   return (
     <section
       aria-label="Training Timeline and Demonstrations"
-      className="flex h-52 shrink-0 border-t border-white/10 bg-[#12161d]"
+      className="flex h-52 shrink-0 border-t border-white/10 bg-[#161616]"
     >
       {/* Left: Saved Demonstrations List */}
       <div className="flex w-[276px] shrink-0 flex-col border-r border-white/10">
@@ -122,8 +132,30 @@ export const BottomTimelinePanel: React.FC<BottomTimelinePanelProps> = ({
           <h2 className="text-xs font-semibold tracking-wide text-slate-200">
             Demonstrations ({demonstrations.length})
           </h2>
-          <span className="text-[11px] text-slate-500">Saved locally</span>
+          <button
+            type="button"
+            onClick={() => onImportClick(() => importInputRef.current?.click())}
+            title="Import demonstrations (AxisLab JSON export: one demo or a list)"
+            className="flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-slate-400 hover:bg-white/10 hover:text-slate-100"
+          >
+            <Upload className="h-3 w-3" /> Import
+          </button>
+          <input
+            ref={importInputRef}
+            type="file"
+            accept=".json,application/json"
+            multiple
+            className="hidden"
+            onChange={(e) => {
+              const files = Array.from(e.target.files ?? []);
+              e.target.value = '';
+              if (files.length) onImportFiles(files);
+            }}
+          />
         </div>
+        {importNotice && (
+          <p className="border-b border-white/10 px-3 py-1 text-[11px] text-slate-400">{importNotice}</p>
+        )}
 
         <div className="flex-1 overflow-y-auto p-1.5 space-y-1 ide-scroll">
           {demonstrations.length === 0 ? (
@@ -190,7 +222,7 @@ export const BottomTimelinePanel: React.FC<BottomTimelinePanelProps> = ({
               value={taskType}
               onChange={(e) => onChangeTaskType(e.target.value)}
               disabled={isRecording}
-              className="rounded border border-white/10 bg-[#0d1015] px-1.5 py-1 text-[11px] text-slate-200 focus:border-amber-500 focus:outline-none"
+              className="rounded border border-white/10 bg-[#121212] px-1.5 py-1 text-[11px] text-slate-200 focus:border-amber-500 focus:outline-none"
             >
               {TASK_PRESETS.map((t) => (
                 <option key={t} value={t}>
@@ -206,7 +238,7 @@ export const BottomTimelinePanel: React.FC<BottomTimelinePanelProps> = ({
               value={demoNameInput}
               onChange={(e) => onChangeDemoNameInput(e.target.value)}
               disabled={isRecording}
-              className="w-28 rounded border border-white/10 bg-[#0d1015] px-2 py-1 text-[11px] text-slate-200 placeholder:text-slate-500 focus:border-amber-500 focus:outline-none"
+              className="w-28 rounded border border-white/10 bg-[#121212] px-2 py-1 text-[11px] text-slate-200 placeholder:text-slate-500 focus:border-amber-500 focus:outline-none"
             />
 
             <button
@@ -215,7 +247,7 @@ export const BottomTimelinePanel: React.FC<BottomTimelinePanelProps> = ({
               className={`flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
                 isRecording
                   ? 'bg-red-600 text-white hover:bg-red-500'
-                  : 'border border-white/10 bg-[#1a202b] text-slate-200 hover:bg-[#232b3a]'
+                  : 'border border-white/10 bg-[#1e1e1e] text-slate-200 hover:bg-[#2a2a2a]'
               }`}
             >
               {isRecording ? (
@@ -250,7 +282,7 @@ export const BottomTimelinePanel: React.FC<BottomTimelinePanelProps> = ({
                 type="button"
                 onClick={onPause}
                 aria-label="Pause Demonstration"
-                className="flex items-center gap-1 rounded bg-sky-500 px-2 py-1 text-[11px] font-medium text-slate-950 hover:bg-sky-400 whitespace-nowrap cursor-pointer"
+                className="flex items-center gap-1 rounded bg-sky-500 px-2 py-1 text-[11px] font-medium text-white hover:bg-sky-400 whitespace-nowrap cursor-pointer"
               >
                 <Pause className="h-3 w-3" />
                 <span>Pause</span>
@@ -273,7 +305,7 @@ export const BottomTimelinePanel: React.FC<BottomTimelinePanelProps> = ({
               onClick={onStop}
               disabled={!activeDemo}
               aria-label="Stop Playback"
-              className="rounded border border-white/10 bg-[#1a202b] px-2 py-1 text-[11px] text-slate-200 hover:bg-[#232b3a] whitespace-nowrap cursor-pointer disabled:opacity-40"
+              className="rounded border border-white/10 bg-[#1e1e1e] px-2 py-1 text-[11px] text-slate-200 hover:bg-[#2a2a2a] whitespace-nowrap cursor-pointer disabled:opacity-40"
             >
               Stop
             </button>
@@ -286,7 +318,7 @@ export const BottomTimelinePanel: React.FC<BottomTimelinePanelProps> = ({
               className={`flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
                 repeatPlayback
                   ? 'bg-sky-500/20 text-sky-300 border border-sky-400/40'
-                  : 'border border-white/10 bg-[#1a202b] text-slate-300 hover:bg-[#232b3a]'
+                  : 'border border-white/10 bg-[#1e1e1e] text-slate-300 hover:bg-[#2a2a2a]'
               }`}
             >
               <Repeat className="h-3 w-3" />
@@ -297,7 +329,7 @@ export const BottomTimelinePanel: React.FC<BottomTimelinePanelProps> = ({
               aria-label="Playback Speed"
               value={playbackSpeed}
               onChange={(e) => onChangeSpeed(parseFloat(e.target.value))}
-              className="rounded border border-white/10 bg-[#0d1015] px-1.5 py-1 font-mono-tabular text-[11px] text-slate-200"
+              className="rounded border border-white/10 bg-[#121212] px-1.5 py-1 font-mono-tabular text-[11px] text-slate-200"
             >
               <option value={0.5}>0.5x</option>
               <option value={1}>1.0x</option>
@@ -347,7 +379,7 @@ export const BottomTimelinePanel: React.FC<BottomTimelinePanelProps> = ({
                             ? 'border-amber-400 bg-amber-500/20 text-amber-200'
                             : isNearCurrent
                               ? 'border-sky-400/50 bg-sky-500/15 text-sky-200'
-                              : 'border-white/10 bg-[#1a202b] text-slate-300 hover:bg-[#232b3a]'
+                              : 'border-white/10 bg-[#1e1e1e] text-slate-300 hover:bg-[#2a2a2a]'
                         }`}
                       >
                         <div className="font-medium whitespace-nowrap">
@@ -365,7 +397,7 @@ export const BottomTimelinePanel: React.FC<BottomTimelinePanelProps> = ({
 
               {/* Selected Keyframe Modifier */}
               {inspectedFrame && selectedFrameIndex !== null && (
-                <div className="flex items-center justify-between rounded border border-white/10 bg-[#0d1015] px-2.5 py-1 text-xs">
+                <div className="flex items-center justify-between rounded border border-white/10 bg-[#121212] px-2.5 py-1 text-xs">
                   <div className="flex items-center gap-3 font-mono-tabular text-[11px] text-slate-300 truncate">
                     <span>Step {selectedFrameIndex + 1}</span>
                     <span>
@@ -385,7 +417,7 @@ export const BottomTimelinePanel: React.FC<BottomTimelinePanelProps> = ({
                           e.target.value as ActionType,
                         )
                       }
-                      className="rounded border border-white/10 bg-[#141820] px-1.5 py-0.5 text-[11px] text-slate-200"
+                      className="rounded border border-white/10 bg-[#181818] px-1.5 py-0.5 text-[11px] text-slate-200"
                     >
                       {ACTION_OPTIONS.map((act) => (
                         <option key={act} value={act}>

@@ -78,6 +78,7 @@ export class RoboticsPhysicsWorld {
   private readonly kinematicBodies: RAPIER.RigidBody[] = [];
   private accumulator = 0;
   private draggedId: string | null = null;
+  private disposed = false;
   private plateBody: RAPIER.RigidBody | null = null;
   private readonly baseMaterial = new Map<number, { mass: number; friction: number }>();
   // Room for palm, 2 fingers, plate, a dragged tray and a carried prop
@@ -331,7 +332,7 @@ export class RoboticsPhysicsWorld {
 
   /** World pose of the plate tool (for rendering), or null in gripper mode. */
   public getPlatePose(): { position: Vec3Tuple; quaternion: QuatTuple } | null {
-    if (!this.plateBody) return null;
+    if (!this.plateBody || this.disposed) return null;
     const t = this.plateBody.translation();
     const r = this.plateBody.rotation();
     return { position: [t.x, t.y, t.z], quaternion: [r.x, r.y, r.z, r.w] };
@@ -589,7 +590,7 @@ export class RoboticsPhysicsWorld {
     isGrasped: boolean;
   } | null {
     const item = this.objects.get('bottle_flip');
-    if (!item) return null;
+    if (!item || this.disposed) return null;
     const t = item.body.translation();
     const r = item.body.rotation();
     const lv = item.body.linvel();
@@ -677,6 +678,7 @@ export class RoboticsPhysicsWorld {
 
   public getObjectStates(): SceneObjectRuntimeState[] {
     const states: SceneObjectRuntimeState[] = [];
+    if (this.disposed) return states;
     for (const item of this.objects.values()) {
       const t = item.body.translation();
       const r = item.body.rotation();
@@ -705,6 +707,7 @@ export class RoboticsPhysicsWorld {
 
   public getObjectSnapshots(): DemoObjectSnapshot[] {
     const snaps: DemoObjectSnapshot[] = [];
+    if (this.disposed) return snaps;
     for (const item of this.objects.values()) {
       const t = item.body.translation();
       const r = item.body.rotation();
@@ -728,6 +731,7 @@ export class RoboticsPhysicsWorld {
    * gripper, so it pushes neighbours realistically). Fails for props held by the gripper.
    */
   public beginDrag(id: string): boolean {
+    if (this.disposed) return false;
     if (this.containers.has(id)) {
       if (this.draggedId) return false;
       this.draggedId = id;
@@ -744,6 +748,7 @@ export class RoboticsPhysicsWorld {
 
   /** Move the dragged prop so it hovers `liftM` above the bench at bench point (x, z). */
   public dragTo(x: number, z: number, liftM = 0.02): void {
+    if (this.disposed) return;
     const tray = this.draggedId ? this.containers.get(this.draggedId) : undefined;
     if (tray) {
       // Slides on the bench (no lift), whole footprint kept on the bench top
@@ -770,6 +775,7 @@ export class RoboticsPhysicsWorld {
 
   /** Drop the dragged prop; it keeps the mouse's velocity (throw), clamped like gripper releases. */
   public endDrag(): void {
+    if (this.disposed) return;
     const tray = this.draggedId ? this.containers.get(this.draggedId) : undefined;
     if (tray) {
       this.draggedId = null;
@@ -844,7 +850,13 @@ export class RoboticsPhysicsWorld {
     }
   }
 
+  /**
+   * Free the WASM world. The viewport may still hold this instance for a frame after a robot switch
+   * rebuilds the world, so reads after dispose return empty results instead of crashing in Rapier.
+   */
   public dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
     this.world.free();
   }
 }
